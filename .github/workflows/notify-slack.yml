@@ -24,10 +24,42 @@ jobs:
           ACTOR: ${{ github.event.workflow_run.triggering_actor.login }}
           COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
         run: |
-          text=$(printf '❌ CI 실패: %s\n워크플로: %s\n브랜치: %s\n실행한 사람: %s\n%s' \
-            "$REPO" "$WORKFLOW" "$BRANCH" "$ACTOR" "$RUN_URL")
-          jq -n --arg text "$text" '{text: $text}' |
-            curl --fail-with-body -sS -X POST \
-              -H 'Content-Type: application/json' \
-              --data @- "$SLACK_WEBHOOK_URL"
+          case "$CONCLUSION" in
+            success)   export TITLE="✅ CI 성공 ✅" ;;
+            timed_out) export TITLE="⏰ CI 시간 초과 ⏰" ;;
+            *)         export TITLE="❌ CI 실패 ❌" ;;
+          esac
+
+          payload=$(jq -n '
+            def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+            (env.COMMIT_MESSAGE | split("\n")[0] // "정보 없음" | .[0:200] | esc) as $commit
+            | {
+                text: ($title | esc),
+                blocks: [
+                  {type: "layout", label: env.TITLE env.REPO, is_label_visible: true, rows: [
+                      {items: [
+                        {block: {type: "section", text: {type: "mrkdwn", text: "*Workflow*\n$env.RUN_NAME #$RUN_NUMBER"}}}
+                      ]},
+                      {items: [
+                        {block: {type: "section", text: {type: "mrkdwn", text: "*Branch*\n$env.BRANCH"}}},
+                        {block: {type: "section", text: {type: "mrkdwn", text: "*Actor*\n$env.ACTOR"}}}
+                      ]},
+                      {items: [
+                        {block: {type: "section", text: {type: "mrkdwn", text: "*Commit message*\n$commit"}}},
+                        {block: {type: "section", text: {type: "mrkdwn", text: "*Actor*\n$env.ACTOR"}}}
+                      ]}
+                    ],
+                    fallback: ([{type: "section", text: {type: "mrkdwn", text: "*\($title | esc)*"}}] + [$f[].block])
+                  }
+                  {type: "actions", elements: [
+                    {type: "button", text: {type: "plain_text", text: "실행 결과 보기"}, url: env.RUN_URL}
+                  ]}
+                ]
+              }')
+
+          curl --fail-with-body -sS -X POST \
+            -H 'Content-Type: application/json' \
+            --data "$payload" "$SLACK_WEBHOOK_URL"
