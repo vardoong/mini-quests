@@ -1,4 +1,4 @@
-name: Notify Slack on CI result
+name: Notify Slack on Backend CI
 
 on:
   workflow_run:
