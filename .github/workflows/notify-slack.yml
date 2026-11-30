@@ -124,11 +124,10 @@ jobs:
             def field($label; $value): md("*" + $label + "*\n" + ($value | esc | .[0:1000]));
             def button($label; $url): {type: "button", text: plain($label), url: $url};
             {
-              text: ($title + "\n브랜치: " + $branch + "\n" + $message),
               unfurl_links: false,
               unfurl_media: false,
               attachments: [{
-                fallback: ($title + " | 브랜치: " + $branch),
+                fallback: ($title),
                 color: $color,
                 blocks: ([
                   {type: "header", text: plain($title[0:150])},
