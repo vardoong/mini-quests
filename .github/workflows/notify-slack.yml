@@ -53,7 +53,7 @@ jobs:
                       ]}
                     ],
                     fallback: ([{type: "section", text: {type: "mrkdwn", text: "*\($title | esc)*"}}] + [$f[].block])
-                  }
+                  },
                   {type: "actions", elements: [
                     {type: "button", text: {type: "plain_text", text: "실행 결과 보기"}, url: env.RUN_URL}
                   ]}
