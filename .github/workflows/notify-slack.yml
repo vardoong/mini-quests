@@ -70,8 +70,30 @@ jobs:
 
           if [[ "$CONCLUSION" != "success" ]]; then
             if jobs=$(gh api --paginate \
-              "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100"); then
-              details=$(jq -sc '[.[].jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | {name, html_url, conclusion, steps: [.steps[]? | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name]}]' <<< "$jobs")
+              "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100") &&
+              details=$(jq -sc '
+                [
+                  .[].jobs[]
+                  | select(
+                      .conclusion == "failure" or
+                      .conclusion == "timed_out" or
+                      .conclusion == "cancelled"
+                    )
+                  | {
+                      name,
+                      html_url,
+                      conclusion,
+                      steps: [
+                        .steps[]?
+                        | select(
+                            .conclusion == "failure" or
+                            .conclusion == "timed_out" or
+                            .conclusion == "cancelled"
+                        )
+                        | .name
+                      ]
+                  }
+                ]' <<< "$jobs"); then
               detail_note="실패한 Job 또는 Step 정보가 없습니다. 실행 로그를 확인해 주세요."
             else
               detail_note="Job 정보 조회에 실패했습니다. 실행 로그를 확인해 주세요."
@@ -99,16 +121,20 @@ jobs:
             def plain($s): {type: "plain_text", text: $s, emoji: true};
             def md($s): {type: "mrkdwn", text: $s, verbatim: true};
             def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
-            def field($label; $value): md($label + "\n" + ($value | .[0:1000]));
+            def field($label; $value): md("*" + $label + "*\n" + ($value | esc | .[0:1000]));
             def button($label; $url): {type: "button", text: plain($label), url: $url};
             {
+              text: ($title + "\n브랜치: " + $branch + "\n" + $message),
+              unfurl_links: false,
+              unfurl_media: false,
               attachments: [{
+                fallback: ($title + " | 브랜치: " + $branch),
                 color: $color,
                 blocks: ([
                   {type: "header", text: plain($title[0:150])},
                   {type: "section", text: plain($message)},
                   {type: "divider"},
-                  {type: "section", fields: [
+                  {type: "section", expand: true, fields: [
                     field("워크플로"; $workflow),
                     field("브랜치"; $branch),
                     field("실행한 사람"; $actor),
@@ -116,7 +142,7 @@ jobs:
                     field("실행 트리거"; $trigger),
                     md("*커밋*\n<" + $commit_url + "|" + $sha + ">")
                   ]},
-                  {type: "section", text: plain("커밋 메시지\n" + (if $commit_message == "" then "정보 없음" else $commit_message[0:1000] end))}
+                  {type: "section", text: field("커밋 메시지"; (if $commit_message == "" then "정보 없음" else $commit_message end))}
                 ] + (if $conclusion != "success" then
                   [{type: "divider"}, {type: "section", text: md("*🔍 실패 상세 정보*")}] +
                   (if ($details | length) == 0 then
@@ -133,7 +159,13 @@ jobs:
                 else [] end) + [
                   {type: "divider"},
                   {type: "actions", elements: [button("실행 결과 보기"; $run_url), button("커밋 보기"; $commit_url)]}
-                ])
+                ] | map(
+                  if .type == "section" then
+                    . + {expand: true}
+                  else
+                    .
+                  end
+                ))
               }]
             }')
 
