@@ -94,3 +94,50 @@ jobs:
             --arg commit_url "$commit_url" \
             --arg run_url "$RUN_URL" \
             --arg conclusion "$CONCLUSION" \
+            --arg detail_note "$detail_note" \
+            --argjson details "$details" '
+            def plain($s): {type: "plain_text", text: $s, emoji: true};
+            def md($s): {type: "mrkdwn", text: $s, verbatim: true};
+            def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+            def field($label; $value): plain($label + "\n" + ($value | .[0:1000]));
+            def button($label; $url): {type: "button", text: plain($label), url: $url};
+            {
+              text: ($title | esc),
+              attachments: [{
+                color: $color,
+                blocks: ([
+                  {type: "header", text: plain($title[0:150])},
+                  {type: "section", text: plain($message)},
+                  {type: "divider"},
+                  {type: "section", fields: [
+                    field("워크플로"; $workflow),
+                    field("브랜치"; $branch),
+                    field("실행한 사람"; $actor),
+                    field("소요 시간 (추정)"; $duration),
+                    field("실행 트리거"; $trigger),
+                    md("*커밋*\n<" + $commit_url + "|" + $sha + ">")
+                  ]},
+                  {type: "section", text: plain("커밋 메시지\n" + (if $commit_message == "" then "정보 없음" else $commit_message[0:1000] end))}
+                ] + (if $conclusion != "success" then
+                  [{type: "divider"}, {type: "section", text: md("*🔍 실패 상세 정보*")}] +
+                  (if ($details | length) == 0 then
+                    [{type: "section", text: plain($detail_note)}]
+                  else
+                    ($details[0:10] | map(
+                      . as $job | {
+                        type: "section",
+                        text: plain("Job: " + ($job.name[0:400]) + " (" + $job.conclusion + ")\nStep: " + (if ($job.steps | length) == 0 then "정보 없음" else ($job.steps | join(", ") | .[0:1500]) end)),
+                        accessory: button("Job 로그 보기"; $job.html_url)
+                      }
+                    )) + (if ($details | length) > 10 then [{type: "section", text: plain("나머지 Job은 실행 결과에서 확인해 주세요.")}] else [] end)
+                  end)
+                else [] end) + [
+                  {type: "divider"},
+                  {type: "actions", elements: [button("실행 결과 보기"; $run_url), button("커밋 보기"; $commit_url)]}
+                ])
+              }]
+            }')
+
+          curl --fail-with-body -sS -X POST \
+            -H 'Content-Type: application/json' \
+            --data "$payload" "$SLACK_WEBHOOK_URL"
