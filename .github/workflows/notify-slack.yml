@@ -5,7 +5,8 @@ on:
     workflows: [ "Backend CI" ]
     types: [ completed ]
 
-permissions: { }
+permissions:
+  actions: read
 
 jobs:
   notify:
@@ -18,24 +19,78 @@ jobs:
       - name: Send Slack message
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          SLACK_MESSAGE: 'Post Content111 :rocket:'
+          GH_TOKEN: ${{ github.token }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           REPO: ${{ github.repository }}
           WORKFLOW: ${{ github.event.workflow_run.name }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
-          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          ACTOR: ${{ github.event.workflow_run.triggering_actor.login || github.event.workflow_run.actor.login }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+          COMMIT_REPO_URL: ${{ github.event.workflow_run.head_repository.html_url }}
+          STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+          UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
+        shell: bash
         run: |
-          if [ "$CONCLUSION" = "success" ]; then
-            title="✅ CI 성공"; color="#2eb886"
-          else
-            title="❌ CI 실패"; color="#e01e5a"
+          case "$CONCLUSION" in
+            success)
+              title="✅ CI 성공"
+              color="#2eb886"
+              message="빌드 및 테스트가 정상적으로 완료되었습니다. 🚀"
+              ;;
+            timed_out)
+              title="⏰ CI 시간 초과"
+              color="#f2c744"
+              message="CI 실행 제한 시간을 초과했습니다."
+              ;;
+            *)
+              title="❌ CI 실패"
+              color="#e01e5a"
+              message="CI 실행 중 오류가 발생했습니다. ⚠️"
+              ;;
+          esac
+
+          duration="확인 불가"
+          if start=$(date -d "${STARTED_AT:-invalid}" +%s 2>/dev/null) && \
+             end=$(date -d "${UPDATED_AT:-invalid}" +%s 2>/dev/null); then
+            elapsed=$((end - start))
+            if (( elapsed >= 0 )); then
+              duration="$((elapsed / 60))분 $((elapsed % 60))초"
+            fi
           fi
-          text=$(printf '*%s: %s*\n%s\n워크플로: %s\n브랜치: %s\n실행한 사람: %s\n<%s|실행 결과 보기>' \
-            "$title" "$REPO" "$SLACK_MESSAGE" "$WORKFLOW" "$BRANCH" "$ACTOR" "$RUN_URL")
-          payload=$(jq -n --arg text "$text" --arg color "$color" \
-            '{attachments: [{color: $color, blocks: [{type: "section", expand: true, text: {type: "mrkdwn", text: $text}}]}]}')
-          echo "$payload"
-          curl --fail-with-body -sS -X POST \
-            -H 'Content-Type: application/json' \
-            --data "$payload" "$SLACK_WEBHOOK_URL"
+
+          short_sha="${COMMIT_SHA:0:7}"
+          commit_url="${COMMIT_REPO_URL:-${GITHUB_SERVER_URL}/${REPO}}/commit/${COMMIT_SHA}"
+          details='[]'
+
+          if [[ "$CONCLUSION" != "success" ]]; then
+            if jobs=$(gh api --paginate \
+              "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100"); then
+              details=$(jq -sc '[.[].jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | {name, html_url, conclusion, steps: [.steps[]? | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name]}]' <<< "$jobs")
+              detail_note="실패한 Job 또는 Step 정보가 없습니다. 실행 로그를 확인해 주세요."
+            else
+              detail_note="Job 정보 조회에 실패했습니다. 실행 로그를 확인해 주세요."
+            fi
+          else
+            detail_note=""
+          fi
+
+          payload=$(jq -n \
+            --arg title "$title | $REPO" \
+            --arg color "$color" \
+            --arg message "$message" \
+            --arg workflow "$WORKFLOW #$RUN_NUMBER (시도 $RUN_ATTEMPT)" \
+            --arg branch "$BRANCH" \
+            --arg actor "$ACTOR" \
+            --arg duration "$duration" \
+            --arg trigger "$TRIGGER_EVENT" \
+            --arg sha "$short_sha" \
+            --arg commit_message "$COMMIT_MESSAGE" \
+            --arg commit_url "$commit_url" \
+            --arg run_url "$RUN_URL" \
+            --arg conclusion "$CONCLUSION" \
