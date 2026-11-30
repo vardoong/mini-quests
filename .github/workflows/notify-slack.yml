@@ -15,6 +15,7 @@ jobs:
       github.event.workflow_run.conclusion == 'timed_out'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Send Slack message
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -33,32 +34,7 @@ jobs:
             *)         export TITLE="❌ CI 실패 ❌" ;;
           esac
 
-          payload=$(jq -n '
-            def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
-            (env.COMMIT_MESSAGE | split("\n")[0] // "정보 없음" | .[0:200] | esc) as $commit
-            | {
-                text: ($title | esc),
-                blocks: [
-                  {type: "layout", label: env.TITLE env.REPO, is_label_visible: true, rows: [
-                      {items: [
-                        {block: {type: "section", text: {type: "mrkdwn", text: "*Workflow*\n$env.RUN_NAME #$RUN_NUMBER"}}}
-                      ]},
-                      {items: [
-                        {block: {type: "section", text: {type: "mrkdwn", text: "*Branch*\n$env.BRANCH"}}},
-                        {block: {type: "section", text: {type: "mrkdwn", text: "*Actor*\n$env.ACTOR"}}}
-                      ]},
-                      {items: [
-                        {block: {type: "section", text: {type: "mrkdwn", text: "*Commit message*\n$commit"}}},
-                        {block: {type: "section", text: {type: "mrkdwn", text: "*Actor*\n$env.ACTOR"}}}
-                      ]}
-                    ],
-                    fallback: ([{type: "section", text: {type: "mrkdwn", text: "*\($title | esc)*"}}] + [$f[].block])
-                  }
-                  {type: "actions", elements: [
-                    {type: "button", text: {type: "plain_text", text: "실행 결과 보기"}, url: env.RUN_URL}
-                  ]}
-                ]
-              }')
+          payload=$(jq -n -f .github/scripts/slack.jq)
 
           curl --fail-with-body -sS -X POST \
             -H 'Content-Type: application/json' \
