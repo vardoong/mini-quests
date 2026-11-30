@@ -5,8 +5,7 @@ on:
     workflows: [ "Backend CI" ]
     types: [ completed ]
 
-permissions:
-  actions: read
+permissions: { }
 
 jobs:
   notify:
@@ -19,154 +18,34 @@ jobs:
       - name: Send Slack message
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          GH_TOKEN: ${{ github.token }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           REPO: ${{ github.repository }}
-          WORKFLOW: ${{ github.event.workflow_run.name }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
-          ACTOR: ${{ github.event.workflow_run.triggering_actor.login || github.event.workflow_run.actor.login }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
-          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          ACTOR: ${{ github.event.workflow_run.triggering_actor.login }}
           COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
-          COMMIT_REPO_URL: ${{ github.event.workflow_run.head_repository.html_url }}
-          STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
-          UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
-        shell: bash
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
           case "$CONCLUSION" in
-            success)
-              title="✅ CI 성공"
-              color="#2eb886"
-              message="빌드 및 테스트가 정상적으로 완료되었습니다. 🚀"
-              ;;
-            timed_out)
-              title="⏰ CI 시간 초과"
-              color="#f2c744"
-              message="CI 실행 제한 시간을 초과했습니다."
-              ;;
-            *)
-              title="❌ CI 실패"
-              color="#e01e5a"
-              message="CI 실행 중 오류가 발생했습니다. ⚠️"
-              ;;
+            success)   export TITLE="✅ CI 성공" ;;
+            timed_out) export TITLE="⏰ CI 시간 초과" ;;
+            *)         export TITLE="❌ CI 실패" ;;
           esac
 
-          duration="확인 불가"
-          if start=$(date -d "${STARTED_AT:-invalid}" +%s 2>/dev/null) && \
-             end=$(date -d "${UPDATED_AT:-invalid}" +%s 2>/dev/null); then
-            elapsed=$((end - start))
-            if (( elapsed >= 0 )); then
-              duration="$((elapsed / 60))분 $((elapsed % 60))초"
-            fi
-          fi
-
-          short_sha="${COMMIT_SHA:0:7}"
-          commit_url="${COMMIT_REPO_URL:-${GITHUB_SERVER_URL}/${REPO}}/commit/${COMMIT_SHA}"
-          details='[]'
-
-          if [[ "$CONCLUSION" != "success" ]]; then
-            if jobs=$(gh api --paginate \
-              "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100") &&
-              details=$(jq -sc '
-                [
-                  .[].jobs[]
-                  | select(
-                      .conclusion == "failure" or
-                      .conclusion == "timed_out" or
-                      .conclusion == "cancelled"
-                    )
-                  | {
-                      name,
-                      html_url,
-                      conclusion,
-                      steps: [
-                        .steps[]?
-                        | select(
-                            .conclusion == "failure" or
-                            .conclusion == "timed_out" or
-                            .conclusion == "cancelled"
-                        )
-                        | .name
-                      ]
-                  }
-                ]' <<< "$jobs"); then
-              detail_note="실패한 Job 또는 Step 정보가 없습니다. 실행 로그를 확인해 주세요."
-            else
-              detail_note="Job 정보 조회에 실패했습니다. 실행 로그를 확인해 주세요."
-            fi
-          else
-            detail_note=""
-          fi
-
-          payload=$(jq -n \
-            --arg title "$title | $REPO" \
-            --arg color "$color" \
-            --arg message "$message" \
-            --arg workflow "$WORKFLOW #$RUN_NUMBER (시도 $RUN_ATTEMPT)" \
-            --arg branch "$BRANCH" \
-            --arg actor "$ACTOR" \
-            --arg duration "$duration" \
-            --arg trigger "$TRIGGER_EVENT" \
-            --arg sha "$short_sha" \
-            --arg commit_message "$COMMIT_MESSAGE" \
-            --arg commit_url "$commit_url" \
-            --arg run_url "$RUN_URL" \
-            --arg conclusion "$CONCLUSION" \
-            --arg detail_note "$detail_note" \
-            --argjson details "$details" '
-            def plain($s): {type: "plain_text", text: $s, emoji: true};
-            def md($s): {type: "mrkdwn", text: $s, verbatim: true};
+          payload=$(jq -n '
             def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
-            def field($label; $value): md("*" + $label + "*\n" + ($value | esc | .[0:1000]));
-            def button($label; $url): {type: "button", text: plain($label), url: $url};
-            {
-              unfurl_links: false,
-              unfurl_media: false,
-              attachments: [{
-                fallback: ($title),
-                color: $color,
-                blocks: ([
-                  {type: "header", text: plain($title[0:150])},
-                  {type: "section", text: plain($message)},
-                  {type: "divider"},
-                  {type: "section", expand: true, fields: [
-                    field("워크플로"; $workflow),
-                    field("브랜치"; $branch),
-                    field("실행한 사람"; $actor),
-                    field("소요 시간 (추정)"; $duration),
-                    field("실행 트리거"; $trigger),
-                    md("*커밋*\n<" + $commit_url + "|" + $sha + ">")
-                  ]},
-                  {type: "section", text: field("커밋 메시지"; (if $commit_message == "" then "정보 없음" else $commit_message end))}
-                ] + (if $conclusion != "success" then
-                  [{type: "divider"}, {type: "section", text: md("*🔍 실패 상세 정보*")}] +
-                  (if ($details | length) == 0 then
-                    [{type: "section", text: plain($detail_note)}]
-                  else
-                    ($details[0:10] | map(
-                      . as $job | {
-                        type: "section",
-                        text: plain("Job: " + ($job.name[0:400]) + " (" + $job.conclusion + ")\nStep: " + (if ($job.steps | length) == 0 then "정보 없음" else ($job.steps | join(", ") | .[0:1500]) end)),
-                        accessory: button("Job 로그 보기"; $job.html_url)
-                      }
-                    )) + (if ($details | length) > 10 then [{type: "section", text: plain("나머지 Job은 실행 결과에서 확인해 주세요.")}] else [] end)
-                  end)
-                else [] end) + [
-                  {type: "divider"},
-                  {type: "actions", elements: [button("실행 결과 보기"; $run_url), button("커밋 보기"; $commit_url)]}
-                ] | map(
-                  if .type == "section" then
-                    . + {expand: true}
-                  else
-                    .
-                  end
-                ))
-              }]
-            }')
+            def md($s): {type: "mrkdwn", text: $s, verbatim: true};
+            "\(env.TITLE) | \(env.REPO)" as $title
+            | (env.COMMIT_MESSAGE | split("\n")[0] // "정보 없음" | .[0:200] | esc) as $commit
+            | {
+                text: $title,
+                blocks: [
+                  {type: "section", text: md("*\($title)*\n\($commit)")},
+                  {type: "context", elements: [md("브랜치: \(env.BRANCH | esc)  |  실행: \(env.ACTOR | esc)")]},
+                  {type: "actions", elements: [
+                    {type: "button", text: {type: "plain_text", text: "실행 결과 보기"}, url: env.RUN_URL}
+                  ]}
+                ]
+              }')
 
           curl --fail-with-body -sS -X POST \
             -H 'Content-Type: application/json' \
