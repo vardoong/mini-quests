@@ -6,8 +6,8 @@ def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
 | esc) as $commit
 | "\(env.TITLE) \(env.REPO)" as $title
 | "\(env.RUN_NAME) #\(env.RUN_NUMBER)" as $workflow
-| (if env.CONCLUSION == "success" then "good"
-   elif env.CONCLUSION == "timed_out" then "warning"
+| (if env.CONCLUSION == "success" then "#2eb886"
+   elif env.CONCLUSION == "timed_out" then "#e01e5a"
    else "danger"
    end) as $color
 | {
