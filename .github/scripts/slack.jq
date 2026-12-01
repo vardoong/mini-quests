@@ -8,7 +8,7 @@ def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
 | "\(env.RUN_NAME) #\(env.RUN_NUMBER)" as $workflow
 | (if env.CONCLUSION == "success" then "#2eb886"
    elif env.CONCLUSION == "timed_out" then "#e01e5a"
-   else "danger"
+   else "e01e5a"
    end) as $color
 | {
     attachments: [
