@@ -46,7 +46,7 @@ jobs:
             fi
           fi
 
-          payload=$(jq -n -arg duration "$duration" -f .github/scripts/slack.jq)
+          payload=$(jq -n --arg duration "$duration" -f .github/scripts/slack.jq)
 
           curl --fail-with-body -sS -X POST \
             -H 'Content-Type: application/json' \
