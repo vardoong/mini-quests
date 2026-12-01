@@ -2,7 +2,9 @@ name: Notify Slack on Backend CI
 
 on:
   workflow_run:
-    workflows: [ "Backend CI" ]
+    workflows:
+      - "Backend CI"
+      - "Deploy docs"
     types: [ completed ]
 
 permissions:

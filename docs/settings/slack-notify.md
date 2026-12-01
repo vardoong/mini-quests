@@ -1,6 +1,9 @@
-# Backend CI Slack 알림
+# CI Slack 알림
 
-`Backend CI` 워크플로가 완료되면 결과를 Slack으로 전송합니다.
+워크플로가 완료되면 결과를 Slack으로 전송합니다.
+
+- `Backend CI`
+- `Deploy Docs`
 
 ## 구성 파일
 
