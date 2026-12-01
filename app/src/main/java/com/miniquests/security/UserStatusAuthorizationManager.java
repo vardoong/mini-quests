@@ -1,5 +1,6 @@
 package com.miniquests.security;
 
+import com.miniquests.error.UserSuspendedException;
 import com.miniquests.user.application.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -42,6 +43,9 @@ public class UserStatusAuthorizationManager
         }
 
         boolean suspended = userService.isSuspendedUser(issuer.toString(), subject);
-        return new AuthorizationDecision(!suspended);
+        if (suspended) {
+            throw new UserSuspendedException();
+        }
+        return new AuthorizationDecision(true);
     }
 }

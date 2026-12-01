@@ -1,6 +1,5 @@
 package com.miniquests.error;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
@@ -16,13 +15,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 @Component
-public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
+public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     private final JsonMapper jsonMapper;
     private final BearerTokenAuthenticationEntryPoint bearerEntryPoint =
             new BearerTokenAuthenticationEntryPoint();
 
-    public ApiAuthenticationEntryPoint(JsonMapper jsonMapper) {
+    public CustomAuthenticationEntryPoint(JsonMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
     }
 
@@ -31,7 +30,7 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
             @NonNull AuthenticationException authException
-    ) throws IOException, ServletException {
+    ) throws IOException {
         // Bearer 인증에 맞는 상태 코드와 WWW-Authenticate 헤더를 설정
         bearerEntryPoint.commence(request, response, authException);
 

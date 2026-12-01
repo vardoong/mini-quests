@@ -87,7 +87,7 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("정지 회원은 퀘스트 목록 API에 접근할 수 없고 공통 403 응답을 받는다")
+    @DisplayName("정지 회원은 퀘스트 목록 API에 접근할 수 없고 정지 회원 오류를 받는다")
     void rejectsSuspendedUserFromQuestApi() throws Exception {
         String subject = UUID.randomUUID().toString();
         userRepository.saveAndFlush(User.builder()
@@ -103,6 +103,20 @@ class QuestControllerIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("APP-008"))
                 .andExpect(jsonPath("$.message").value("정지된 회원입니다."))
+                .andExpect(jsonPath("$.details").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("관리자 권한이 없는 회원은 관리자 API에 접근할 수 없고 일반 권한 오류를 받는다")
+    void rejectsRegularUserFromAdminApi() throws Exception {
+        String subject = UUID.randomUUID().toString();
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .with(authenticatedJwt(subject, "일반 회원", "user@example.com")))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("APP-009"))
+                .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."))
                 .andExpect(jsonPath("$.details").doesNotExist());
     }
 

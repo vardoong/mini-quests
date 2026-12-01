@@ -2,7 +2,7 @@ package com.miniquests.security;
 
 import com.miniquests.error.AppErrorCode;
 import com.miniquests.error.ErrorResponse;
-import jakarta.servlet.ServletException;
+import com.miniquests.error.UserSuspendedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -18,17 +18,22 @@ import java.nio.charset.StandardCharsets;
 
 @Component
 @RequiredArgsConstructor
-public class ApiAccessDeniedHandler implements AccessDeniedHandler {
+public class CustomAccessDeniedHandler implements AccessDeniedHandler {
 
     private final JsonMapper jsonMapper;
 
     @Override
     public void handle(
             @NonNull HttpServletRequest request,
-            HttpServletResponse response,
+            @NonNull HttpServletResponse response,
             @NonNull AccessDeniedException accessDeniedException
-    ) throws IOException, ServletException {
-        AppErrorCode errorCode = AppErrorCode.SUSPENDED_USER;
+    ) throws IOException {
+        AppErrorCode errorCode;
+        if (accessDeniedException instanceof UserSuspendedException) {
+            errorCode = AppErrorCode.SUSPENDED_USER;
+        } else {
+            errorCode = AppErrorCode.ACCESS_DENIED;
+        }
 
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

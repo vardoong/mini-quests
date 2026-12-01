@@ -15,6 +15,7 @@ public enum AppErrorCode implements ErrorCode {
     METHOD_NOT_ALLOWED(ErrorType.METHOD_NOT_ALLOWED, "APP-006", "지원하지 않는 HTTP 메서드입니다."),
     UNCLASSIFIED_CLIENT_ERROR(ErrorType.INVALID, "APP-007", "요청을 처리할 수 없습니다."),
     SUSPENDED_USER(ErrorType.FORBIDDEN, "APP-008", "정지된 회원입니다."),
+    ACCESS_DENIED(ErrorType.FORBIDDEN, "APP-009", "접근 권한이 없습니다."),
     ;
 
     private final ErrorType type;
