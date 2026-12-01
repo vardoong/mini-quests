@@ -5,7 +5,8 @@ on:
     workflows: [ "Backend CI" ]
     types: [ completed ]
 
-permissions: { }
+permissions:
+  contents: read
 
 jobs:
   notify:
@@ -27,14 +28,25 @@ jobs:
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           RUN_NAME: ${{ github.event.workflow_run.name }}
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+          UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
         run: |
           case "$CONCLUSION" in
             success)   export TITLE="✅ CI 성공 ✅" ;;
             timed_out) export TITLE="⏰ CI 시간 초과 ⏰" ;;
             *)         export TITLE="❌ CI 실패 ❌" ;;
           esac
+          
+          duration="확인 불가"
+          if start=$(date -d "${STARTED_AT:-invalid}" +%s 2>/dev/null) && \
+             end=$(date -d "${UPDATED_AT:-invalid}" +%s 2>/dev/null); then
+            elapsed=$((end - start))
+            if (( elapsed >= 0 )); then
+              duration="$((elapsed / 60))분 $((elapsed % 60))초"
+            fi
+          fi
 
-          payload=$(jq -n -f .github/scripts/slack.jq)
+          payload=$(jq -n --arg duration "$duration" -f .github/scripts/slack.jq)
 
           curl --fail-with-body -sS -X POST \
             -H 'Content-Type: application/json' \
