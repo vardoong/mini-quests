@@ -25,7 +25,7 @@ def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
                     expand: true,
                     text: {
                         type: "mrkdwn",
-                        text: "*Workflow:* \($workflow | esc)\n*Branch:* \(env.BRANCH | esc)\n*Actor:* \(env.ACTOR | esc)\n*Commit message:* \($commit)\n<\(env.RUN_URL)|GitHub Actions>"
+                        text: "*Workflow:* \($workflow | esc)\n*Branch:* \(env.BRANCH | esc)\n*Actor:* \(env.ACTOR | esc)\n*Commit message:* \($commit)\n*Duration:* \(duration)\n<\(env.RUN_URL)|GitHub Actions>"
                     }
                 }
             ]
