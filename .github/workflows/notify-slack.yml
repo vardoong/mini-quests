@@ -5,7 +5,8 @@ on:
     workflows: [ "Backend CI" ]
     types: [ completed ]
 
-permissions: { }
+permissions:
+  contents: read
 
 jobs:
   notify:
