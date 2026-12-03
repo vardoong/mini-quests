@@ -4,6 +4,7 @@ import com.miniquests.quest.application.QuestCommandService;
 import com.miniquests.quest.application.QuestQueryService;
 import com.miniquests.quest.presentation.dto.AdminQuestResponse;
 import com.miniquests.quest.presentation.dto.CreateQuestRequest;
+import com.miniquests.quest.presentation.dto.PutQuestRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -51,5 +52,13 @@ public class AdminQuestController {
             @PathVariable Long questId
     ) {
         questCommandService.deactivate(questId);
+    }
+
+    @PutMapping("/{questId}")
+    public AdminQuestResponse put(
+            @PathVariable Long questId,
+            @Valid @RequestBody PutQuestRequest req
+    ) {
+        return AdminQuestResponse.from(questCommandService.put(questId, req.title(), req.description()));
     }
 }

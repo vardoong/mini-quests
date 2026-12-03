@@ -56,4 +56,9 @@ public class Quest {
     public void deactivate() {
         this.isActive = false;
     }
+
+    public void update(String title, String description) {
+        this.title = title;
+        this.description = description;
+    }
 }

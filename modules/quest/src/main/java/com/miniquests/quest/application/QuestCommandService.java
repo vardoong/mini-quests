@@ -82,4 +82,16 @@ public class QuestCommandService {
         quest.deactivate();
         questRepository.save(quest);
     }
+
+    @Transactional
+    public Quest put(Long questId, String title, String description) {
+        Optional<Quest> optionalQuest = questRepository.findById(questId);
+        if (optionalQuest.isEmpty()) {
+            throw new BusinessException(QuestErrorCode.QUEST_NOT_FOUND);
+        }
+
+        Quest quest = optionalQuest.get();
+        quest.update(title, description);
+        return questRepository.save(quest);
+    }
 }

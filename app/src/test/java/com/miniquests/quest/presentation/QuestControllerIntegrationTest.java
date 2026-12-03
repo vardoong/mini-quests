@@ -31,6 +31,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -290,6 +291,106 @@ class QuestControllerIntegrationTest {
                         .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("QUE-005"));
+    }
+
+    @Test
+    @DisplayName("관리자는 퀘스트 정보를 수정하고 기존 활성 상태를 유지한다")
+    void updatesQuestAsAdmin() throws Exception {
+        Quest quest = Quest.builder()
+                .title("수정 전 퀘스트")
+                .description("수정 전 설명")
+                .build();
+        quest.active();
+        quest = questRepository.saveAndFlush(quest);
+
+        mockMvc.perform(put("/api/admin/quests/{questId}", quest.getId())
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "수정된 퀘스트",
+                                  "description": "수정된 설명"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questId").value(quest.getId()))
+                .andExpect(jsonPath("$.title").value("수정된 퀘스트"))
+                .andExpect(jsonPath("$.description").value("수정된 설명"))
+                .andExpect(jsonPath("$.isActive").value(true));
+
+        Quest updatedQuest = questRepository.findById(quest.getId()).orElseThrow();
+        assertEquals("수정된 퀘스트", updatedQuest.getTitle());
+        assertEquals("수정된 설명", updatedQuest.getDescription());
+        assertTrue(updatedQuest.getIsActive());
+    }
+
+    @Test
+    @DisplayName("일반 회원은 퀘스트 수정 API에 접근할 수 없다")
+    void rejectsRegularUserFromQuestUpdate() throws Exception {
+        Quest quest = questRepository.saveAndFlush(Quest.builder()
+                .title("수정되지 않을 퀘스트")
+                .description("권한 테스트")
+                .build());
+
+        mockMvc.perform(put("/api/admin/quests/{questId}", quest.getId())
+                        .with(authenticatedJwt(
+                                UUID.randomUUID().toString(),
+                                "일반 회원",
+                                "user@example.com"
+                        ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "변경 시도",
+                                  "description": "변경되면 안 됨"
+                                }
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("APP-009"));
+
+        Quest unchangedQuest = questRepository.findById(quest.getId()).orElseThrow();
+        assertEquals("수정되지 않을 퀘스트", unchangedQuest.getTitle());
+        assertEquals("권한 테스트", unchangedQuest.getDescription());
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 퀘스트를 수정하면 404를 반환한다")
+    void returnsNotFoundWhenUpdatingNonexistentQuest() throws Exception {
+        mockMvc.perform(put("/api/admin/quests/{questId}", Long.MAX_VALUE)
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "수정된 퀘스트",
+                                  "description": "수정된 설명"
+                                }
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("QUE-005"));
+    }
+
+    @Test
+    @DisplayName("퀘스트 수정 제목이 비어 있으면 요청을 거부한다")
+    void rejectsQuestUpdateWithBlankTitle() throws Exception {
+        Quest quest = questRepository.saveAndFlush(Quest.builder()
+                .title("기존 퀘스트")
+                .description("검증 대상")
+                .build());
+
+        mockMvc.perform(put("/api/admin/quests/{questId}", quest.getId())
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": " ",
+                                  "description": "검증 실패 예상"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("APP-003"))
+                .andExpect(jsonPath("$.details.fieldErrors[*].field").value(hasItem("title")));
+
+        assertEquals("기존 퀘스트", questRepository.findById(quest.getId()).orElseThrow().getTitle());
     }
 
     @Test
