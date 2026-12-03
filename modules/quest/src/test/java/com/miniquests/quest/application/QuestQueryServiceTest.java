@@ -47,6 +47,25 @@ class QuestQueryServiceTest {
     }
 
     @Test
+    @DisplayName("관리자용 전체 퀘스트 목록을 ID 오름차순으로 반환한다")
+    void findsAllQuestsInIdOrder() {
+        Quest activeQuest = Quest.builder()
+                .title("첫 번째 퀘스트")
+                .description("활성")
+                .build();
+        activeQuest.active();
+        Quest inactiveQuest = Quest.builder()
+                .title("두 번째 퀘스트")
+                .description("비활성")
+                .build();
+        List<Quest> expected = List.of(activeQuest, inactiveQuest);
+        when(questRepository.findAllByOrderByIdAsc()).thenReturn(expected);
+
+        assertEquals(expected, questQueryService.getAllQuests());
+        verify(questRepository).findAllByOrderByIdAsc();
+    }
+
+    @Test
     @DisplayName("활성 퀘스트 상세 정보를 반환한다")
     void findsActiveQuest() {
         Quest quest = Quest.builder()

@@ -11,4 +11,6 @@ public interface QuestRepository extends JpaRepository<Quest, Long> {
     List<Quest> findByIsActiveTrueOrderByIdAsc();
 
     Optional<Quest> findByIdAndIsActiveTrue(Long id);
+
+    List<Quest> findAllByOrderByIdAsc();
 }

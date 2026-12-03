@@ -172,6 +172,33 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("관리자는 활성·비활성 퀘스트 전체를 ID 순으로 조회한다")
+    void returnsAllQuestsInIdOrderForAdmin() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Quest activeQuest = Quest.builder()
+                .title("활성 퀘스트 " + suffix)
+                .description("관리자 목록 테스트")
+                .build();
+        activeQuest.active();
+        activeQuest = questRepository.saveAndFlush(activeQuest);
+
+        Quest inactiveQuest = questRepository.saveAndFlush(Quest.builder()
+                .title("비활성 퀘스트 " + suffix)
+                .description("관리자 목록 테스트")
+                .build());
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].questId").value(activeQuest.getId()))
+                .andExpect(jsonPath("$[0].title").value(activeQuest.getTitle()))
+                .andExpect(jsonPath("$[0].isActive").value(true))
+                .andExpect(jsonPath("$[1].questId").value(inactiveQuest.getId()))
+                .andExpect(jsonPath("$[1].title").value(inactiveQuest.getTitle()))
+                .andExpect(jsonPath("$[1].isActive").value(false));
+    }
+
+    @Test
     @DisplayName("관리자는 비활성 퀘스트를 활성화할 수 있다")
     void activatesQuestAsAdmin() throws Exception {
         String subject = UUID.randomUUID().toString();
@@ -211,6 +238,55 @@ class QuestControllerIntegrationTest {
     @DisplayName("존재하지 않는 퀘스트를 활성화하면 404를 반환한다")
     void returnsNotFoundWhenActivatingNonexistentQuest() throws Exception {
         mockMvc.perform(patch("/api/admin/quests/{questId}/activate", Long.MAX_VALUE)
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("QUE-005"));
+    }
+
+    @Test
+    @DisplayName("관리자는 활성 퀘스트를 비활성화할 수 있다")
+    void deactivatesQuestAsAdmin() throws Exception {
+        Quest quest = Quest.builder()
+                .title("비활성화 대상 퀘스트")
+                .description("관리자 비활성화 API 테스트")
+                .build();
+        quest.active();
+        quest = questRepository.saveAndFlush(quest);
+
+        mockMvc.perform(patch("/api/admin/quests/{questId}/deactivate", quest.getId())
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isNoContent());
+
+        questRepository.flush();
+        assertFalse(questRepository.findById(quest.getId()).orElseThrow().getIsActive());
+    }
+
+    @Test
+    @DisplayName("일반 회원은 퀘스트 비활성화 API에 접근할 수 없다")
+    void rejectsRegularUserFromQuestDeactivation() throws Exception {
+        Quest quest = Quest.builder()
+                .title("비활성화 권한 테스트 퀘스트")
+                .description("일반 회원은 비활성화할 수 없음")
+                .build();
+        quest.active();
+        quest = questRepository.saveAndFlush(quest);
+
+        mockMvc.perform(patch("/api/admin/quests/{questId}/deactivate", quest.getId())
+                        .with(authenticatedJwt(
+                                UUID.randomUUID().toString(),
+                                "일반 회원",
+                                "user@example.com"
+                        )))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("APP-009"));
+
+        assertTrue(questRepository.findById(quest.getId()).orElseThrow().getIsActive());
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 퀘스트를 비활성화하면 404를 반환한다")
+    void returnsNotFoundWhenDeactivatingNonexistentQuest() throws Exception {
+        mockMvc.perform(patch("/api/admin/quests/{questId}/deactivate", Long.MAX_VALUE)
                         .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("QUE-005"));

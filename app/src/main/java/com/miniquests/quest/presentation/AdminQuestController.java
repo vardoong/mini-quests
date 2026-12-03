@@ -1,6 +1,7 @@
 package com.miniquests.quest.presentation;
 
 import com.miniquests.quest.application.QuestCommandService;
+import com.miniquests.quest.application.QuestQueryService;
 import com.miniquests.quest.presentation.dto.AdminQuestResponse;
 import com.miniquests.quest.presentation.dto.CreateQuestRequest;
 import jakarta.validation.Valid;
@@ -8,12 +9,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/admin/quests")
 @RequiredArgsConstructor
 public class AdminQuestController {
 
     private final QuestCommandService questCommandService;
+    private final QuestQueryService questQueryService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -32,5 +36,20 @@ public class AdminQuestController {
             @PathVariable Long questId
     ) {
         questCommandService.activate(questId);
+    }
+
+    @GetMapping
+    public List<AdminQuestResponse> getQuests() {
+        return questQueryService.getAllQuests().stream()
+                .map(AdminQuestResponse::from)
+                .toList();
+    }
+
+    @PatchMapping("/{questId}/deactivate")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deactivate(
+            @PathVariable Long questId
+    ) {
+        questCommandService.deactivate(questId);
     }
 }

@@ -92,6 +92,38 @@ class QuestCommandServiceTest {
     }
 
     @Test
+    @DisplayName("활성 퀘스트를 비활성화한다")
+    void deactivatesQuest() {
+        Long questId = 20L;
+        Quest quest = activeQuest();
+        when(questRepository.findById(questId)).thenReturn(Optional.of(quest));
+
+        questCommandService.deactivate(questId);
+
+        assertFalse(quest.getIsActive());
+        verify(questRepository).findById(questId);
+        verify(questRepository).save(quest);
+        verifyNoInteractions(userQuestRepository);
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 퀘스트는 비활성화할 수 없다")
+    void doesNotDeactivateQuestWhenItDoesNotExist() {
+        Long questId = 20L;
+        when(questRepository.findById(questId)).thenReturn(Optional.empty());
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> questCommandService.deactivate(questId)
+        );
+
+        assertEquals(QuestErrorCode.QUEST_NOT_FOUND, exception.getErrorCode());
+        assertEquals(Map.of(), exception.getDetails());
+        verify(questRepository, never()).save(any(Quest.class));
+        verifyNoInteractions(userQuestRepository);
+    }
+
+    @Test
     @DisplayName("활성 퀘스트를 처음 시작하면 진행 정보를 저장한다")
     void startsActiveQuest() {
         Long userId = 10L;

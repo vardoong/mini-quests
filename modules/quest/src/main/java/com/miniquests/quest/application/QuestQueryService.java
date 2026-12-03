@@ -31,4 +31,8 @@ public class QuestQueryService {
         return userQuestRepository.findAllByUserIdOrderByStartedAtDesc(userId);
     }
 
+    public List<Quest> getAllQuests() {
+        return questRepository.findAllByOrderByIdAsc();
+    }
+
 }

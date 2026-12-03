@@ -52,4 +52,8 @@ public class Quest {
     public void active() {
         this.isActive = true;
     }
+
+    public void deactivate() {
+        this.isActive = false;
+    }
 }
