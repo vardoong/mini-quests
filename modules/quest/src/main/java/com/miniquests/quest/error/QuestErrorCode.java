@@ -11,6 +11,7 @@ public enum QuestErrorCode implements ErrorCode {
     QUEST_ALREADY_STARTED(ErrorType.CONFLICT, "QUE-002", "이미 시작한 퀘스트입니다."),
     USER_QUEST_NOT_FOUND(ErrorType.NOT_FOUND, "QUE-003", "퀘스트를 찾을 수 없습니다."),
     QUEST_ALREADY_COMPLETED(ErrorType.CONFLICT, "QUE-004", "이미 완료된 퀘스트입니다."),
+    QUEST_NOT_FOUND(ErrorType.NOT_FOUND, "QUE-005", "퀘스트를 찾을 수 없습니다."),
     ;
 
     private final ErrorType type;

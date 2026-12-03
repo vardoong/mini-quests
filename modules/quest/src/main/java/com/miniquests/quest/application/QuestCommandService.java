@@ -48,4 +48,26 @@ public class QuestCommandService {
 
         userQuest.complete(completedAt);
     }
+
+    @Transactional
+    public Quest create(String title, String description) {
+        Quest quest = Quest.builder()
+                .title(title)
+                .description(description)
+                .build();
+
+        return questRepository.save(quest);
+    }
+
+    @Transactional
+    public void activate(Long questId) {
+        Optional<Quest> optionalQuest = questRepository.findById(questId);
+        if (optionalQuest.isEmpty()) {
+            throw new BusinessException(QuestErrorCode.QUEST_NOT_FOUND);
+        }
+
+        Quest quest = optionalQuest.get();
+        quest.active();
+        questRepository.save(quest);
+    }
 }

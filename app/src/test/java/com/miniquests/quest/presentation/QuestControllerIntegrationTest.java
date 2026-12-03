@@ -16,6 +16,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,9 +29,12 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -118,6 +122,134 @@ class QuestControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value("APP-009"))
                 .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."))
                 .andExpect(jsonPath("$.details").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("관리자는 퀘스트를 생성하고 비활성 상태의 결과를 받는다")
+    void createsQuestAsAdmin() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        long questCountBefore = questRepository.count();
+
+        mockMvc.perform(post("/api/admin/quests")
+                        .with(authenticatedAdminJwt(subject))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "관리자 생성 퀘스트",
+                                  "description": "생성 API 통합 테스트"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.questId").isNumber())
+                .andExpect(jsonPath("$.title").value("관리자 생성 퀘스트"))
+                .andExpect(jsonPath("$.description").value("생성 API 통합 테스트"))
+                .andExpect(jsonPath("$.isActive").value(false));
+
+        questRepository.flush();
+        assertEquals(questCountBefore + 1, questRepository.count());
+    }
+
+    @Test
+    @DisplayName("일반 회원은 퀘스트 생성 API에 접근할 수 없다")
+    void rejectsRegularUserFromQuestCreation() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        long questCountBefore = questRepository.count();
+
+        mockMvc.perform(post("/api/admin/quests")
+                        .with(authenticatedJwt(subject, "일반 회원", "user@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "생성되면 안 되는 퀘스트",
+                                  "description": "권한 확인 테스트"
+                                }
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("APP-009"));
+
+        assertEquals(questCountBefore, questRepository.count());
+    }
+
+    @Test
+    @DisplayName("관리자는 비활성 퀘스트를 활성화할 수 있다")
+    void activatesQuestAsAdmin() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        Quest quest = questRepository.saveAndFlush(Quest.builder()
+                .title("활성화 대상 퀘스트")
+                .description("관리자 활성화 API 테스트")
+                .build());
+
+        assertFalse(quest.getIsActive());
+
+        mockMvc.perform(patch("/api/admin/quests/{questId}/activate", quest.getId())
+                        .with(authenticatedAdminJwt(subject)))
+                .andExpect(status().isNoContent());
+
+        questRepository.flush();
+        assertTrue(questRepository.findById(quest.getId()).orElseThrow().getIsActive());
+    }
+
+    @Test
+    @DisplayName("일반 회원은 퀘스트 활성화 API에 접근할 수 없다")
+    void rejectsRegularUserFromQuestActivation() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        Quest quest = questRepository.saveAndFlush(Quest.builder()
+                .title("활성화 권한 테스트 퀘스트")
+                .description("일반 회원은 활성화할 수 없음")
+                .build());
+
+        mockMvc.perform(patch("/api/admin/quests/{questId}/activate", quest.getId())
+                        .with(authenticatedJwt(subject, "일반 회원", "user@example.com")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("APP-009"));
+
+        assertFalse(questRepository.findById(quest.getId()).orElseThrow().getIsActive());
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 퀘스트를 활성화하면 404를 반환한다")
+    void returnsNotFoundWhenActivatingNonexistentQuest() throws Exception {
+        mockMvc.perform(patch("/api/admin/quests/{questId}/activate", Long.MAX_VALUE)
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("QUE-005"));
+    }
+
+    @Test
+    @DisplayName("퀘스트 제목이 비어 있으면 생성 요청을 거부한다")
+    void rejectsQuestCreationWithBlankTitle() throws Exception {
+        mockMvc.perform(post("/api/admin/quests")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": " ",
+                                  "description": "제목 검증 테스트"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("APP-003"))
+                .andExpect(jsonPath("$.details.fieldErrors[*].field").value(hasItem("title")));
+    }
+
+    @Test
+    @DisplayName("퀘스트 제목이 50자를 초과하면 생성 요청을 거부한다")
+    void rejectsQuestCreationWithTitleLongerThan50Characters() throws Exception {
+        String title = "가".repeat(51);
+
+        mockMvc.perform(post("/api/admin/quests")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "%s",
+                                  "description": "제목 길이 검증 테스트"
+                                }
+                                """.formatted(title)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("APP-003"))
+                .andExpect(jsonPath("$.details.fieldErrors[*].field").value(hasItem("title")));
     }
 
     @Test
@@ -354,5 +486,13 @@ class QuestControllerIntegrationTest {
                 .subject(subject)
                 .claim("name", displayName)
                 .claim("email", email));
+    }
+
+    private RequestPostProcessor authenticatedAdminJwt(String subject) {
+        return jwt()
+                .jwt(token -> token
+                        .claim("iss", OIDC_ISSUER)
+                        .subject(subject))
+                .authorities(new SimpleGrantedAuthority("ROLE_QUEST_ADMIN"));
     }
 }
