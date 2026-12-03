@@ -7,10 +7,12 @@ import com.miniquests.quest.presentation.dto.CreateQuestRequest;
 import com.miniquests.quest.presentation.dto.PutQuestRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/quests")
@@ -40,10 +42,15 @@ public class AdminQuestController {
     }
 
     @GetMapping
-    public List<AdminQuestResponse> getQuests() {
-        return questQueryService.getAllQuests().stream()
-                .map(AdminQuestResponse::from)
-                .toList();
+    public Page<AdminQuestResponse> getQuests(
+            @SortDefault(
+                    sort = {"id"},
+                    direction = Sort.Direction.ASC
+            ) Pageable pageable,
+            @RequestParam(name = "isActive", required = false) Boolean isActive
+    ) {
+        return questQueryService.getAllQuests(isActive, pageable)
+                .map(AdminQuestResponse::from);
     }
 
     @PatchMapping("/{questId}/deactivate")

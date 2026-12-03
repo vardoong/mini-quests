@@ -191,12 +191,111 @@ class QuestControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/quests")
                         .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].questId").value(activeQuest.getId()))
-                .andExpect(jsonPath("$[0].title").value(activeQuest.getTitle()))
-                .andExpect(jsonPath("$[0].isActive").value(true))
-                .andExpect(jsonPath("$[1].questId").value(inactiveQuest.getId()))
-                .andExpect(jsonPath("$[1].title").value(inactiveQuest.getTitle()))
-                .andExpect(jsonPath("$[1].isActive").value(false));
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].questId").value(activeQuest.getId()))
+                .andExpect(jsonPath("$.content[0].title").value(activeQuest.getTitle()))
+                .andExpect(jsonPath("$.content[0].isActive").value(true))
+                .andExpect(jsonPath("$.content[1].questId").value(inactiveQuest.getId()))
+                .andExpect(jsonPath("$.content[1].title").value(inactiveQuest.getTitle()))
+                .andExpect(jsonPath("$.content[1].isActive").value(false))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    @DisplayName("관리자는 활성 상태 필터로 활성 퀘스트만 조회한다")
+    void returnsOnlyActiveQuestsForAdminFilter() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Quest activeQuest = Quest.builder()
+                .title("필터 활성 퀘스트 " + suffix)
+                .description("활성 상태 필터 테스트")
+                .build();
+        activeQuest.active();
+        activeQuest = questRepository.saveAndFlush(activeQuest);
+        questRepository.saveAndFlush(Quest.builder()
+                .title("필터 비활성 퀘스트 " + suffix)
+                .description("활성 상태 필터 테스트")
+                .build());
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("isActive", "true")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].questId").value(activeQuest.getId()))
+                .andExpect(jsonPath("$.content[0].isActive").value(true))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @DisplayName("관리자는 비활성 상태 필터로 비활성 퀘스트만 조회한다")
+    void returnsOnlyInactiveQuestsForAdminFilter() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Quest activeQuest = Quest.builder()
+                .title("필터 활성 퀘스트 " + suffix)
+                .description("비활성 상태 필터 테스트")
+                .build();
+        activeQuest.active();
+        questRepository.saveAndFlush(activeQuest);
+        Quest inactiveQuest = questRepository.saveAndFlush(Quest.builder()
+                .title("필터 비활성 퀘스트 " + suffix)
+                .description("비활성 상태 필터 테스트")
+                .build());
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("isActive", "false")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].questId").value(inactiveQuest.getId()))
+                .andExpect(jsonPath("$.content[0].isActive").value(false))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @DisplayName("관리자 퀘스트 목록은 페이지 번호와 크기에 따라 나누어 조회한다")
+    void paginatesAdminQuestList() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Quest firstQuest = questRepository.saveAndFlush(Quest.builder()
+                .title("페이지 첫 번째 " + suffix)
+                .description("페이지네이션 테스트")
+                .build());
+        Quest secondQuest = questRepository.saveAndFlush(Quest.builder()
+                .title("페이지 두 번째 " + suffix)
+                .description("페이지네이션 테스트")
+                .build());
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].questId").value(firstQuest.getId()))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("page", "1")
+                        .param("size", "1")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].questId").value(secondQuest.getId()))
+                .andExpect(jsonPath("$.number").value(1));
+    }
+
+    @Test
+    @DisplayName("요청한 페이지 크기가 최대값을 넘으면 최대값으로 제한한다")
+    void capsAdminQuestPageSizeAtConfiguredMaximum() throws Exception {
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("size", "1000")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
     }
 
     @Test

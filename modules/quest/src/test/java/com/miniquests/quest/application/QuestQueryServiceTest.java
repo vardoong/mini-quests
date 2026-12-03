@@ -10,6 +10,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 import java.util.Optional;
@@ -47,8 +51,8 @@ class QuestQueryServiceTest {
     }
 
     @Test
-    @DisplayName("관리자용 전체 퀘스트 목록을 ID 오름차순으로 반환한다")
-    void findsAllQuestsInIdOrder() {
+    @DisplayName("상태 필터 없이 전체 퀘스트 조회를 페이지 정보와 함께 위임한다")
+    void findsAllQuestsWithoutStatusFilter() {
         Quest activeQuest = Quest.builder()
                 .title("첫 번째 퀘스트")
                 .description("활성")
@@ -59,10 +63,43 @@ class QuestQueryServiceTest {
                 .description("비활성")
                 .build();
         List<Quest> expected = List.of(activeQuest, inactiveQuest);
-        when(questRepository.findAllByOrderByIdAsc()).thenReturn(expected);
+        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "id"));
+        Page<Quest> expectedPage = new PageImpl<>(expected, pageable, expected.size());
+        when(questRepository.findAll(pageable)).thenReturn(expectedPage);
 
-        assertEquals(expected, questQueryService.getAllQuests());
-        verify(questRepository).findAllByOrderByIdAsc();
+        assertEquals(expectedPage, questQueryService.getAllQuests(null, pageable));
+        verify(questRepository).findAll(pageable);
+    }
+
+    @Test
+    @DisplayName("활성 상태 필터를 적용해 퀘스트를 조회한다")
+    void findsQuestsByActiveStatus() {
+        Quest activeQuest = Quest.builder()
+                .title("활성 퀘스트")
+                .description("관리자 필터 테스트")
+                .build();
+        activeQuest.active();
+        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "id"));
+        Page<Quest> expectedPage = new PageImpl<>(List.of(activeQuest), pageable, 1);
+        when(questRepository.findAllByIsActive(true, pageable)).thenReturn(expectedPage);
+
+        assertEquals(expectedPage, questQueryService.getAllQuests(true, pageable));
+        verify(questRepository).findAllByIsActive(true, pageable);
+    }
+
+    @Test
+    @DisplayName("비활성 상태 필터를 적용해 퀘스트를 조회한다")
+    void findsInactiveQuests() {
+        Quest inactiveQuest = Quest.builder()
+                .title("비활성 퀘스트")
+                .description("관리자 필터 테스트")
+                .build();
+        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "id"));
+        Page<Quest> expectedPage = new PageImpl<>(List.of(inactiveQuest), pageable, 1);
+        when(questRepository.findAllByIsActive(false, pageable)).thenReturn(expectedPage);
+
+        assertEquals(expectedPage, questQueryService.getAllQuests(false, pageable));
+        verify(questRepository).findAllByIsActive(false, pageable);
     }
 
     @Test

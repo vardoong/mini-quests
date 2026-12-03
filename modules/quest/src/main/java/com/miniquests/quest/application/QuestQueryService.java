@@ -5,6 +5,8 @@ import com.miniquests.quest.domain.UserQuest;
 import com.miniquests.quest.repository.QuestRepository;
 import com.miniquests.quest.repository.UserQuestRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,8 +33,11 @@ public class QuestQueryService {
         return userQuestRepository.findAllByUserIdOrderByStartedAtDesc(userId);
     }
 
-    public List<Quest> getAllQuests() {
-        return questRepository.findAllByOrderByIdAsc();
+    public Page<Quest> getAllQuests(Boolean isActive, Pageable pageable) {
+        if (isActive == null) {
+            return questRepository.findAll(pageable);
+        }
+        return questRepository.findAllByIsActive(isActive, pageable);
     }
 
 }
