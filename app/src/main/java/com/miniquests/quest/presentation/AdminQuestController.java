@@ -7,6 +7,7 @@ import com.miniquests.quest.domain.Quest;
 import com.miniquests.quest.presentation.dto.AdminQuestResponse;
 import com.miniquests.quest.presentation.dto.CreateQuestRequest;
 import com.miniquests.quest.presentation.dto.PutQuestRequest;
+import com.miniquests.utils.PageableSortValidator;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -16,11 +17,15 @@ import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @RestController
 @RequestMapping("/api/admin/quests")
 @RequiredArgsConstructor
 public class AdminQuestController {
 
+    private static final Set<String> ALLOWED_SORT_PROPERTIES =
+            Set.of("id", "title", "isActive");
     private final QuestCommandService questCommandService;
     private final QuestQueryService questQueryService;
 
@@ -51,6 +56,8 @@ public class AdminQuestController {
             ) Pageable pageable,
             @RequestParam(name = "isActive", required = false) Boolean isActive
     ) {
+        PageableSortValidator.validate(pageable, ALLOWED_SORT_PROPERTIES);
+
         Page<Quest> items = questQueryService.getAllQuests(isActive, pageable);
         return new PageResponse<>(
                 items.getContent().stream().map(AdminQuestResponse::from).toList(),

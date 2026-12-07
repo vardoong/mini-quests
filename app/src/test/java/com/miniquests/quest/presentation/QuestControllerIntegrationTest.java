@@ -298,6 +298,53 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("관리자는 허용된 제목 정렬로 퀘스트를 조회한다")
+    void sortsAdminQuestListByAllowedTitle() throws Exception {
+        questRepository.saveAndFlush(Quest.builder()
+                .title("Z 정렬 퀘스트")
+                .description("허용 정렬 테스트")
+                .build());
+        questRepository.saveAndFlush(Quest.builder()
+                .title("A 정렬 퀘스트")
+                .description("허용 정렬 테스트")
+                .build());
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("sort", "title,asc")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].title").value("A 정렬 퀘스트"))
+                .andExpect(jsonPath("$.content[1].title").value("Z 정렬 퀘스트"));
+    }
+
+    @Test
+    @DisplayName("관리자는 허용되지 않은 정렬 필드를 요청하면 400을 받는다")
+    void rejectsAdminQuestSortByUnsupportedField() throws Exception {
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("sort", "questId,desc")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("APP-003"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("sort"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].message")
+                        .value("허용되지 않는 정렬 기준입니다."));
+    }
+
+    @Test
+    @DisplayName("관리자는 허용·미허용 정렬 필드를 함께 요청해도 400을 받는다")
+    void rejectsAdminQuestSortWhenAnyFieldIsUnsupported() throws Exception {
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("sort", "title,asc", "questId,desc")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("APP-003"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("sort"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].message")
+                        .value("허용되지 않는 정렬 기준입니다."));
+    }
+
+    @Test
     @DisplayName("요청한 페이지 크기가 최대값을 넘으면 최대값으로 제한한다")
     void capsAdminQuestPageSizeAtConfiguredMaximum() throws Exception {
         mockMvc.perform(get("/api/admin/quests")
