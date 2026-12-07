@@ -6,6 +6,7 @@ import com.miniquests.quest.repository.QuestRepository;
 import com.miniquests.quest.repository.UserQuestRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +23,11 @@ public class QuestQueryService {
     private final UserQuestRepository userQuestRepository;
 
     public Page<Quest> findActiveQuests(Pageable pageable) {
-        return questRepository.findByIsActiveTrueOrderByIdAsc(pageable);
+        Pageable paging = PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize()
+        );
+        return questRepository.findByIsActiveTrueOrderByIdAsc(paging);
     }
 
     public Optional<Quest> findActiveQuest(Long questId) {

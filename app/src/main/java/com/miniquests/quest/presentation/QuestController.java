@@ -1,18 +1,19 @@
 package com.miniquests.quest.presentation;
 
 import com.miniquests.common.error.BusinessException;
+import com.miniquests.dto.PageResponse;
 import com.miniquests.quest.application.QuestCommandService;
 import com.miniquests.quest.application.QuestQueryService;
+import com.miniquests.quest.domain.Quest;
 import com.miniquests.quest.error.QuestErrorCode;
 import com.miniquests.quest.presentation.dto.MyQuestResponse;
 import com.miniquests.quest.presentation.dto.QuestResponse;
 import com.miniquests.security.JwtUserResolver;
 import com.miniquests.user.domain.User;
+import com.miniquests.utils.PageableSortValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -31,14 +32,16 @@ public class QuestController {
     private final JwtUserResolver jwtUserResolver;
 
     @GetMapping
-    public Page<QuestResponse> findActiveQuests(
-            @SortDefault(
-                    sort = {"id"},
-                    direction = Sort.Direction.ASC
-            ) Pageable pageable
+    public PageResponse<QuestResponse> findActiveQuests(
+            Pageable pageable
     ) {
-        return questQueryService.findActiveQuests(pageable)
-                .map(QuestResponse::from);
+        PageableSortValidator.rejectSort(pageable);
+
+        Page<Quest> items = questQueryService.findActiveQuests(pageable);
+        return new PageResponse<>(
+                items.getContent().stream().map(QuestResponse::from).toList(),
+                PageResponse.PageInfo.from(items)
+        );
     }
 
     @GetMapping("/{questId}")

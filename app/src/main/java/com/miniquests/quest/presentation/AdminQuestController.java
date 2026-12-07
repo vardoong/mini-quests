@@ -1,7 +1,9 @@
 package com.miniquests.quest.presentation;
 
+import com.miniquests.dto.PageResponse;
 import com.miniquests.quest.application.QuestCommandService;
 import com.miniquests.quest.application.QuestQueryService;
+import com.miniquests.quest.domain.Quest;
 import com.miniquests.quest.presentation.dto.AdminQuestResponse;
 import com.miniquests.quest.presentation.dto.CreateQuestRequest;
 import com.miniquests.quest.presentation.dto.PutQuestRequest;
@@ -42,15 +44,18 @@ public class AdminQuestController {
     }
 
     @GetMapping
-    public Page<AdminQuestResponse> getQuests(
+    public PageResponse<AdminQuestResponse> getQuests(
             @SortDefault(
                     sort = {"id"},
                     direction = Sort.Direction.ASC
             ) Pageable pageable,
             @RequestParam(name = "isActive", required = false) Boolean isActive
     ) {
-        return questQueryService.getAllQuests(isActive, pageable)
-                .map(AdminQuestResponse::from);
+        Page<Quest> items = questQueryService.getAllQuests(isActive, pageable);
+        return new PageResponse<>(
+                items.getContent().stream().map(AdminQuestResponse::from).toList(),
+                PageResponse.PageInfo.from(items)
+        );
     }
 
     @PatchMapping("/{questId}/deactivate")

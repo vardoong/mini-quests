@@ -44,12 +44,17 @@ class QuestQueryServiceTest {
         quest.active();
 
         List<Quest> expected = List.of(quest);
-        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "id"));
-        Page<Quest> expectedPage = new PageImpl<>(expected, pageable, expected.size());
-        when(questRepository.findByIsActiveTrueOrderByIdAsc(pageable)).thenReturn(expectedPage);
+        var requestedPageable = PageRequest.of(
+                0,
+                20,
+                Sort.by(Sort.Direction.DESC, "title")
+        );
+        var fixedPageable = PageRequest.of(0, 20);
+        Page<Quest> expectedPage = new PageImpl<>(expected, fixedPageable, expected.size());
+        when(questRepository.findByIsActiveTrueOrderByIdAsc(fixedPageable)).thenReturn(expectedPage);
 
-        assertEquals(expectedPage, questQueryService.findActiveQuests(pageable));
-        verify(questRepository).findByIsActiveTrueOrderByIdAsc(pageable);
+        assertEquals(expectedPage, questQueryService.findActiveQuests(requestedPageable));
+        verify(questRepository).findByIsActiveTrueOrderByIdAsc(fixedPageable);
     }
 
     @Test

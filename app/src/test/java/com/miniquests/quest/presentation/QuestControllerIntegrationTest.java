@@ -205,9 +205,9 @@ class QuestControllerIntegrationTest {
                 .andExpect(jsonPath("$.content[1].questId").value(inactiveQuest.getId()))
                 .andExpect(jsonPath("$.content[1].title").value(inactiveQuest.getTitle()))
                 .andExpect(jsonPath("$.content[1].isActive").value(false))
-                .andExpect(jsonPath("$.number").value(0))
-                .andExpect(jsonPath("$.size").value(20))
-                .andExpect(jsonPath("$.totalElements").value(2));
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(20))
+                .andExpect(jsonPath("$.page.totalElements").value(2));
     }
 
     @Test
@@ -232,7 +232,7 @@ class QuestControllerIntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].questId").value(activeQuest.getId()))
                 .andExpect(jsonPath("$.content[0].isActive").value(true))
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.page.totalElements").value(1));
     }
 
     @Test
@@ -257,7 +257,7 @@ class QuestControllerIntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].questId").value(inactiveQuest.getId()))
                 .andExpect(jsonPath("$.content[0].isActive").value(false))
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.page.totalElements").value(1));
     }
 
     @Test
@@ -280,10 +280,11 @@ class QuestControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].questId").value(firstQuest.getId()))
-                .andExpect(jsonPath("$.number").value(0))
-                .andExpect(jsonPath("$.size").value(1))
-                .andExpect(jsonPath("$.totalElements").value(2))
-                .andExpect(jsonPath("$.totalPages").value(2));
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.page.totalPages").value(2))
+                .andExpect(jsonPath("$.page.hasNext").value(true));
 
         mockMvc.perform(get("/api/admin/quests")
                         .param("page", "1")
@@ -292,7 +293,8 @@ class QuestControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].questId").value(secondQuest.getId()))
-                .andExpect(jsonPath("$.number").value(1));
+                .andExpect(jsonPath("$.page.number").value(1))
+                .andExpect(jsonPath("$.page.hasNext").value(false));
     }
 
     @Test
@@ -302,7 +304,7 @@ class QuestControllerIntegrationTest {
                         .param("size", "1000")
                         .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.size").value(100));
+                .andExpect(jsonPath("$.page.size").value(100));
     }
 
     @Test
@@ -564,12 +566,26 @@ class QuestControllerIntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].title").value(activeTitle))
                 .andExpect(jsonPath("$.content[*].title").value(not(hasItem(inactiveTitle))))
-                .andExpect(jsonPath("$.size").value(20))
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.page.size").value(20))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
     }
 
     @Test
-    @DisplayName("퀘스트 목록은 활성 퀘스트만 페이지 단위로 반환한다")
+    @DisplayName("일반 퀘스트 목록에서 정렬을 요청하면 400을 반환한다")
+    void rejectsSortRequestForActiveQuestList() throws Exception {
+        mockMvc.perform(get("/api/quests")
+                        .param("sort", "id,desc")
+                        .with(jwt()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("APP-003"))
+                .andExpect(jsonPath("$.message").value("요청 값이 유효하지 않습니다."))
+                .andExpect(jsonPath("$.details.fieldErrors[0].field").value("sort"))
+                .andExpect(jsonPath("$.details.fieldErrors[0].message")
+                        .value("정렬을 지원하지 않습니다."));
+    }
+
+    @Test
+    @DisplayName("퀘스트 목록은 ID 오름차순으로 페이지 단위 반환한다")
     void paginatesActiveQuestsOnly() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         Quest firstQuest = saveActiveQuest("첫 활성 퀘스트 " + suffix);
@@ -588,10 +604,11 @@ class QuestControllerIntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].id").value(firstQuest.getId()))
                 .andExpect(jsonPath("$.content[1].id").value(secondQuest.getId()))
-                .andExpect(jsonPath("$.number").value(0))
-                .andExpect(jsonPath("$.size").value(2))
-                .andExpect(jsonPath("$.totalElements").value(3))
-                .andExpect(jsonPath("$.totalPages").value(2));
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(2))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.page.totalPages").value(2))
+                .andExpect(jsonPath("$.page.hasNext").value(true));
 
         mockMvc.perform(get("/api/quests")
                         .param("page", "1")
@@ -600,8 +617,9 @@ class QuestControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(thirdQuest.getId()))
-                .andExpect(jsonPath("$.number").value(1))
-                .andExpect(jsonPath("$.totalElements").value(3));
+                .andExpect(jsonPath("$.page.number").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.page.hasNext").value(false));
     }
 
     @Test
