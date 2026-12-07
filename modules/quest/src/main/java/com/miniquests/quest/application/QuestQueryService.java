@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,10 +40,21 @@ public class QuestQueryService {
     }
 
     public Page<Quest> getAllQuests(Boolean isActive, Pageable pageable) {
+        Pageable stablePageable = withIdTieBreaker(pageable);
+
         if (isActive == null) {
-            return questRepository.findAll(pageable);
+            return questRepository.findAll(stablePageable);
         }
-        return questRepository.findAllByIsActive(isActive, pageable);
+        return questRepository.findAllByIsActive(isActive, stablePageable);
+    }
+
+    private Pageable withIdTieBreaker(Pageable pageable) {
+        Sort sort = pageable.getSort();
+        if (sort.getOrderFor("id") == null) {
+            sort = sort.and(Sort.by(Sort.Direction.ASC, "id"));
+        }
+
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 
 }

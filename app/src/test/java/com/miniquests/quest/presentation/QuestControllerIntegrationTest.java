@@ -319,6 +319,45 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("관리자 목록은 같은 정렬값에서 ID 오름차순으로 페이지를 나눈다")
+    void usesIdAsTieBreakerForAdminQuestPages() throws Exception {
+        String sameTitle = "같은 제목 퀘스트";
+        Quest firstQuest = questRepository.saveAndFlush(Quest.builder()
+                .title(sameTitle)
+                .description("첫 번째 퀘스트")
+                .build());
+        Quest secondQuest = questRepository.saveAndFlush(Quest.builder()
+                .title(sameTitle)
+                .description("두 번째 퀘스트")
+                .build());
+        Quest thirdQuest = questRepository.saveAndFlush(Quest.builder()
+                .title(sameTitle)
+                .description("세 번째 퀘스트")
+                .build());
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .param("sort", "title,asc")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].questId").value(firstQuest.getId()))
+                .andExpect(jsonPath("$.content[1].questId").value(secondQuest.getId()))
+                .andExpect(jsonPath("$.page.hasNext").value(true));
+
+        mockMvc.perform(get("/api/admin/quests")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .param("sort", "title,asc")
+                        .with(authenticatedAdminJwt(UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].questId").value(thirdQuest.getId()))
+                .andExpect(jsonPath("$.page.hasNext").value(false));
+    }
+
+    @Test
     @DisplayName("관리자는 허용되지 않은 정렬 필드를 요청하면 400을 받는다")
     void rejectsAdminQuestSortByUnsupportedField() throws Exception {
         mockMvc.perform(get("/api/admin/quests")

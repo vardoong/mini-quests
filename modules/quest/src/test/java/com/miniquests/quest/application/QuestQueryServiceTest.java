@@ -70,12 +70,18 @@ class QuestQueryServiceTest {
                 .description("비활성")
                 .build();
         List<Quest> expected = List.of(activeQuest, inactiveQuest);
-        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "id"));
-        Page<Quest> expectedPage = new PageImpl<>(expected, pageable, expected.size());
-        when(questRepository.findAll(pageable)).thenReturn(expectedPage);
+        var requestedPageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "title"));
+        var stablePageable = PageRequest.of(
+                0,
+                20,
+                Sort.by(Sort.Direction.DESC, "title")
+                        .and(Sort.by(Sort.Direction.ASC, "id"))
+        );
+        Page<Quest> expectedPage = new PageImpl<>(expected, stablePageable, expected.size());
+        when(questRepository.findAll(stablePageable)).thenReturn(expectedPage);
 
-        assertEquals(expectedPage, questQueryService.getAllQuests(null, pageable));
-        verify(questRepository).findAll(pageable);
+        assertEquals(expectedPage, questQueryService.getAllQuests(null, requestedPageable));
+        verify(questRepository).findAll(stablePageable);
     }
 
     @Test
