@@ -9,6 +9,10 @@ import com.miniquests.quest.presentation.dto.QuestResponse;
 import com.miniquests.security.JwtUserResolver;
 import com.miniquests.user.domain.User;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,10 +31,14 @@ public class QuestController {
     private final JwtUserResolver jwtUserResolver;
 
     @GetMapping
-    public List<QuestResponse> findActiveQuests() {
-        return questQueryService.findActiveQuests().stream()
-                .map(QuestResponse::from)
-                .toList();
+    public Page<QuestResponse> findActiveQuests(
+            @SortDefault(
+                    sort = {"id"},
+                    direction = Sort.Direction.ASC
+            ) Pageable pageable
+    ) {
+        return questQueryService.findActiveQuests(pageable)
+                .map(QuestResponse::from);
     }
 
     @GetMapping("/{questId}")

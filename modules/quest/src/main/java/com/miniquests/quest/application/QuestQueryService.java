@@ -21,8 +21,8 @@ public class QuestQueryService {
     private final QuestRepository questRepository;
     private final UserQuestRepository userQuestRepository;
 
-    public List<Quest> findActiveQuests() {
-        return questRepository.findByIsActiveTrueOrderByIdAsc();
+    public Page<Quest> findActiveQuests(Pageable pageable) {
+        return questRepository.findByIsActiveTrueOrderByIdAsc(pageable);
     }
 
     public Optional<Quest> findActiveQuest(Long questId) {

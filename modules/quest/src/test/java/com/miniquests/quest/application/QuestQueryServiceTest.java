@@ -35,8 +35,8 @@ class QuestQueryServiceTest {
     private QuestQueryService questQueryService;
 
     @Test
-    @DisplayName("활성 퀘스트 목록을 반환한다")
-    void findsActiveQuests() {
+    @DisplayName("활성 퀘스트 목록을 페이지 정보와 함께 반환한다")
+    void findsActiveQuestsWithPageable() {
         Quest quest = Quest.builder()
                 .title("활성 퀘스트")
                 .description("조회 가능한 퀘스트")
@@ -44,10 +44,12 @@ class QuestQueryServiceTest {
         quest.active();
 
         List<Quest> expected = List.of(quest);
-        when(questRepository.findByIsActiveTrueOrderByIdAsc()).thenReturn(expected);
+        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "id"));
+        Page<Quest> expectedPage = new PageImpl<>(expected, pageable, expected.size());
+        when(questRepository.findByIsActiveTrueOrderByIdAsc(pageable)).thenReturn(expectedPage);
 
-        assertEquals(expected, questQueryService.findActiveQuests());
-        verify(questRepository).findByIsActiveTrueOrderByIdAsc();
+        assertEquals(expectedPage, questQueryService.findActiveQuests(pageable));
+        verify(questRepository).findByIsActiveTrueOrderByIdAsc(pageable);
     }
 
     @Test

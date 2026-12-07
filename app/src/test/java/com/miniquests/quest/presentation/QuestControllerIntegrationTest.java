@@ -8,6 +8,7 @@ import com.miniquests.quest.repository.UserQuestRepository;
 import com.miniquests.user.domain.User;
 import com.miniquests.user.domain.UserStatus;
 import com.miniquests.user.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +63,12 @@ class QuestControllerIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void cleanQuestData() {
+        userQuestRepository.deleteAllInBatch();
+        questRepository.deleteAllInBatch();
+    }
 
     @Test
     @DisplayName("인증되지 않은 요청은 공통 인증 오류 응답을 반환한다")
@@ -550,10 +557,51 @@ class QuestControllerIntegrationTest {
         questRepository.save(inactiveQuest);
         questRepository.flush();
 
-        mockMvc.perform(get("/api/quests").with(jwt()))
+        mockMvc.perform(get("/api/quests")
+                        .param("isActive", "false")
+                        .with(jwt()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].title").value(hasItem(activeTitle)))
-                .andExpect(jsonPath("$[*].title").value(not(hasItem(inactiveTitle))));
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].title").value(activeTitle))
+                .andExpect(jsonPath("$.content[*].title").value(not(hasItem(inactiveTitle))))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @DisplayName("퀘스트 목록은 활성 퀘스트만 페이지 단위로 반환한다")
+    void paginatesActiveQuestsOnly() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Quest firstQuest = saveActiveQuest("첫 활성 퀘스트 " + suffix);
+        Quest secondQuest = saveActiveQuest("둘째 활성 퀘스트 " + suffix);
+        Quest thirdQuest = saveActiveQuest("셋째 활성 퀘스트 " + suffix);
+        questRepository.saveAndFlush(Quest.builder()
+                .title("비활성 퀘스트 " + suffix)
+                .description("목록에 노출되면 안 되는 퀘스트")
+                .build());
+
+        mockMvc.perform(get("/api/quests")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .with(jwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(firstQuest.getId()))
+                .andExpect(jsonPath("$.content[1].id").value(secondQuest.getId()))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get("/api/quests")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .with(jwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(thirdQuest.getId()))
+                .andExpect(jsonPath("$.number").value(1))
+                .andExpect(jsonPath("$.totalElements").value(3));
     }
 
     @Test

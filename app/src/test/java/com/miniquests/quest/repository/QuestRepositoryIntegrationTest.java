@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -35,7 +36,9 @@ class QuestRepositoryIntegrationTest {
         Quest savedInactiveQuest = questRepository.save(inactiveQuest);
         questRepository.flush();
 
-        var foundQuests = questRepository.findByIsActiveTrueOrderByIdAsc();
+        var foundQuests = questRepository.findByIsActiveTrueOrderByIdAsc(
+                PageRequest.of(0, 20)
+        ).getContent();
 
         assertTrue(foundQuests.stream().anyMatch(quest ->
                 quest.getId().equals(savedActiveQuest.getId())
