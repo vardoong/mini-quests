@@ -671,6 +671,16 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("요청한 페이지 크기는 최대값으로 제한한다")
+    void capsActiveQuestPageSizeAtConfiguredMaximum() throws Exception {
+        mockMvc.perform(get("/api/quests")
+                        .param("size", "1000")
+                        .with(jwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.size").value(100));
+    }
+
+    @Test
     @DisplayName("퀘스트 목록은 ID 오름차순으로 페이지 단위 반환한다")
     void paginatesActiveQuestsOnly() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
