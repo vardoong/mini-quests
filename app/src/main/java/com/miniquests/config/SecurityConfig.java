@@ -38,31 +38,43 @@ public class SecurityConfig {
                 // Stateless JWT(Bearer) 인증이라 쿠키/세션을 쓰지 않으므로 CSRF 보호 불필요
                 .csrf(AbstractHttpConfigurer::disable) // NOSONAR
                 // 세션 사용 안함 (요청마다 토큰 검증)
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
                 // 모든 요청: 인증된 사용자만 접근
                 // /api/admin/**: 인증된 사용자 & QUEST_ADMIN
-                .authorizeHttpRequests(auth ->
-                        auth.requestMatchers("/api/admin/**")
-                                .access(
-                                        AuthorizationManagers.allOf(
-                                                userStatusAuthorizationManager,
-                                                AuthorityAuthorizationManager.hasRole("QUEST_ADMIN")
-                                        )
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/")
+                        .permitAll()
+                        // swagger
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**",
+                                "/swagger-resources/**",
+                                "/swagger-ui.html",
+                                "/webjars/**"
+                        )
+                        .permitAll()
+                        // admin
+                        .requestMatchers("/api/admin/**")
+                        .access(
+                                AuthorizationManagers.allOf(
+                                        userStatusAuthorizationManager,
+                                        AuthorityAuthorizationManager.hasRole("QUEST_ADMIN")
                                 )
-                                .anyRequest().access(userStatusAuthorizationManager)
+                        )
+                        .anyRequest().access(userStatusAuthorizationManager)
                 )
                 // Authorization: Bearer <JWT> 사용, 검사
-                .oauth2ResourceServer(oauth2 ->
-                        oauth2.jwt(jwt ->
-                                        jwt.jwtAuthenticationConverter(jwtAuthenticationConverter(keycloakClientId)))
-                                .authenticationEntryPoint(authenticationEntryPoint)
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt
+                                .jwtAuthenticationConverter(jwtAuthenticationConverter(keycloakClientId)))
+                        .authenticationEntryPoint(authenticationEntryPoint)
                 )
                 // 토큰 없이 제한된 접근하면 401 응답
-                .exceptionHandling(exception ->
-                        exception.authenticationEntryPoint(authenticationEntryPoint)
-                                .accessDeniedHandler(accessDeniedHandler)
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
                 )
 
                 .build();

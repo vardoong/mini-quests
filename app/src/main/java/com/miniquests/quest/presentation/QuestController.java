@@ -25,7 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/quests")
 @RequiredArgsConstructor
-public class QuestController {
+public class QuestController implements QuestApi {
 
     private final QuestQueryService questQueryService;
     private final QuestCommandService questCommandService;

@@ -22,7 +22,7 @@ import java.util.Set;
 @RestController
 @RequestMapping("/api/admin/quests")
 @RequiredArgsConstructor
-public class AdminQuestController {
+public class AdminQuestController implements AdminQuestApi {
 
     private static final Set<String> ALLOWED_SORT_PROPERTIES =
             Set.of("id", "title", "isActive");
