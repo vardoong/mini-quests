@@ -107,6 +107,25 @@ class UserControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("name 클레임이 없으면 preferred_username으로 회원을 생성한다")
+    void createsUserWithPreferredUsernameWhenNameClaimIsMissing() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String preferredUsername = "대체 사용자명";
+
+        mockMvc.perform(get("/api/users/me")
+                        .with(jwt().jwt(token -> token
+                                .claim("iss", OIDC_ISSUER)
+                                .subject(subject)
+                                .claim("preferred_username", preferredUsername))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value(preferredUsername));
+
+        User createdUser = userRepository.findByOidcIssuerAndOidcSubject(OIDC_ISSUER, subject)
+                .orElseThrow();
+        assertEquals(preferredUsername, createdUser.getDisplayName());
+    }
+
+    @Test
     @DisplayName("인증된 JWT 정보로 회원을 생성하고 현재 회원 정보를 반환한다")
     void createsUserFromAuthenticatedJwt() throws Exception {
         String subject = UUID.randomUUID().toString();
