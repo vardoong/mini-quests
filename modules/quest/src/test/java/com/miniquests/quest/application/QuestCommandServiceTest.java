@@ -221,16 +221,24 @@ class QuestCommandServiceTest {
         Long userId = 10L;
         Long questId = 20L;
         Instant completedAt = Instant.parse("2026-11-26T10:00:00Z");
-        UserQuest userQuest = userQuest(userId, activeQuest());
-
-        when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
-                .thenReturn(Optional.of(userQuest));
+        when(userQuestRepository.completeIfInProgress(
+                userId,
+                questId,
+                completedAt,
+                UserQuestStatus.IN_PROGRESS,
+                UserQuestStatus.COMPLETED
+        )).thenReturn(1);
 
         questCommandService.complete(userId, questId, completedAt);
 
-        assertEquals(UserQuestStatus.COMPLETED, userQuest.getStatus());
-        assertEquals(completedAt, userQuest.getCompletedAt());
-        verify(userQuestRepository).findByUserIdAndQuest_Id(userId, questId);
+        verify(userQuestRepository).completeIfInProgress(
+                userId,
+                questId,
+                completedAt,
+                UserQuestStatus.IN_PROGRESS,
+                UserQuestStatus.COMPLETED
+        );
+        verify(userQuestRepository, never()).findByUserIdAndQuest_Id(userId, questId);
     }
 
     @Test
@@ -239,6 +247,13 @@ class QuestCommandServiceTest {
         Long userId = 10L;
         Long questId = 20L;
         Instant completedAt = Instant.parse("2026-11-26T10:00:00Z");
+        when(userQuestRepository.completeIfInProgress(
+                userId,
+                questId,
+                completedAt,
+                UserQuestStatus.IN_PROGRESS,
+                UserQuestStatus.COMPLETED
+        )).thenReturn(0);
         when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
                 .thenReturn(Optional.empty());
 
@@ -260,6 +275,13 @@ class QuestCommandServiceTest {
         UserQuest userQuest = userQuest(userId, activeQuest());
         userQuest.complete(firstCompletedAt);
 
+        when(userQuestRepository.completeIfInProgress(
+                userId,
+                questId,
+                secondCompletedAt,
+                UserQuestStatus.IN_PROGRESS,
+                UserQuestStatus.COMPLETED
+        )).thenReturn(0);
         when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
                 .thenReturn(Optional.of(userQuest));
 

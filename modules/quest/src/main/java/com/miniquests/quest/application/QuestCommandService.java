@@ -2,7 +2,7 @@ package com.miniquests.quest.application;
 
 import com.miniquests.common.error.BusinessException;
 import com.miniquests.quest.domain.Quest;
-import com.miniquests.quest.domain.UserQuest;
+import com.miniquests.quest.domain.UserQuestStatus;
 import com.miniquests.quest.error.QuestErrorCode;
 import com.miniquests.quest.repository.QuestRepository;
 import com.miniquests.quest.repository.UserQuestRepository;
@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -35,10 +36,23 @@ public class QuestCommandService {
 
     @Transactional
     public void complete(Long userId, Long questId, Instant completedAt) {
-        UserQuest userQuest = userQuestRepository.findByUserIdAndQuest_Id(userId, questId)
-                .orElseThrow(() -> new BusinessException(QuestErrorCode.USER_QUEST_NOT_FOUND));
+        Objects.requireNonNull(completedAt);
 
-        userQuest.complete(completedAt);
+        int updatedRows = userQuestRepository.completeIfInProgress(
+                userId,
+                questId,
+                completedAt,
+                UserQuestStatus.IN_PROGRESS,
+                UserQuestStatus.COMPLETED
+        );
+        if (updatedRows == 1) {
+            return;
+        }
+
+        if (userQuestRepository.findByUserIdAndQuest_Id(userId, questId).isEmpty()) {
+            throw new BusinessException(QuestErrorCode.USER_QUEST_NOT_FOUND);
+        }
+        throw new BusinessException(QuestErrorCode.QUEST_ALREADY_COMPLETED);
     }
 
     @Transactional
