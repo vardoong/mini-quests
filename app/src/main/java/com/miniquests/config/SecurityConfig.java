@@ -80,7 +80,7 @@ public class SecurityConfig {
                 .build();
     }
 
-    JwtAuthenticationConverter jwtAuthenticationConverter(String clientId) {
+    private JwtAuthenticationConverter jwtAuthenticationConverter(String clientId) {
         JwtGrantedAuthoritiesConverter scopeConverter = new JwtGrantedAuthoritiesConverter();
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
 
