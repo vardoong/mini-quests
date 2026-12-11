@@ -36,7 +36,7 @@ public class UserStatusAuthorizationManager
         URL issuer = jwt.getIssuer();
         String subject = jwt.getSubject();
 
-        if (issuer == null || subject == null) {
+        if (issuer == null || subject == null || subject.isBlank()) {
             throw new MissingRequiredClaimsAuthenticationException();
         }
 
