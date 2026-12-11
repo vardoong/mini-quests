@@ -1,5 +1,8 @@
 package com.miniquests.config;
 
+import com.miniquests.user.domain.User;
+import com.miniquests.user.domain.UserStatus;
+import com.miniquests.user.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +18,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -26,11 +30,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional
 @Import(SecurityConfigIntegrationTest.JwtDecoderTestConfiguration.class)
 class SecurityConfigIntegrationTest {
 
+    private static final String OIDC_ISSUER = "http://127.0.0.1:8080/realms/mini-quests";
+
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Test
     @DisplayName("현재 Keycloak 클라이언트의 QUEST_ADMIN 역할은 관리자 API 접근을 허용한다")
@@ -48,6 +58,22 @@ class SecurityConfigIntegrationTest {
                 .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."));
     }
 
+    @Test
+    @DisplayName("관리자 역할이 있어도 정지 회원은 관리자 API 접근을 거부한다")
+    void rejectsSuspendedAdminFromAdminApi() throws Exception {
+        userRepository.saveAndFlush(User.builder()
+                .displayName("정지된 관리자")
+                .oidcIssuer(OIDC_ISSUER)
+                .oidcSubject("security-test-suspended-admin-token")
+                .status(UserStatus.SUSPENDED)
+                .build());
+
+        mockMvc.perform(bearerRequest("suspended-admin-token"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("APP-008"))
+                .andExpect(jsonPath("$.message").value("정지된 회원입니다."));
+    }
+
     private MockHttpServletRequestBuilder bearerRequest(String token) {
         return get("/api/admin/quests")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
@@ -56,14 +82,14 @@ class SecurityConfigIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class JwtDecoderTestConfiguration {
 
-        private static final String OIDC_ISSUER = "http://127.0.0.1:8080/realms/mini-quests";
+        private static final String OIDC_ISSUER = SecurityConfigIntegrationTest.OIDC_ISSUER;
 
         @Bean
         @Primary
         JwtDecoder jwtDecoder(@Value("${app.security.keycloak.client-id}") String clientId) {
             return token -> {
                 Map<String, Object> resourceAccess = switch (token) {
-                    case "admin-token" -> Map.of(
+                    case "admin-token", "suspended-admin-token" -> Map.of(
                             clientId, Map.of("roles", List.of("QUEST_ADMIN"))
                     );
                     case "other-client-token" -> Map.of(
