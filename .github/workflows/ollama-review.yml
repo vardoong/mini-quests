@@ -83,8 +83,8 @@ jobs:
         if: steps.patch.outputs.ready == 'true'
         run: |
           status=0
-          python3 -I "$RUNNER_TEMP/ollama_review.py" --stdin \
-            < "$RUNNER_TEMP/review.diff" > "$RUNNER_TEMP/review.txt" || status=$?
+          python3 -I "$RUNNER_TEMP/ollama_review.py" --stdin --markdown \
+            < "$RUNNER_TEMP/review.diff" > "$RUNNER_TEMP/review.md" || status=$?
           if [[ "$status" -gt 1 ]]; then
             echo 'Ollama 리뷰가 실패했습니다. 작업 로그를 확인하세요.' >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
@@ -92,12 +92,12 @@ jobs:
           {
             echo '### Ollama 코드 리뷰'
             echo
-            sed 's/^/    /' "$RUNNER_TEMP/review.txt"
+            cat "$RUNNER_TEMP/review.md"
           } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             {
               printf 'comment='
-              base64 -w 0 "$RUNNER_TEMP/review.txt"
+              base64 -w 0 "$RUNNER_TEMP/review.md"
               printf '\n'
             } >> "$GITHUB_OUTPUT"
           fi
@@ -137,7 +137,7 @@ jobs:
             # shellcheck disable=SC2016
             printf '%s\n### Ollama 코드 리뷰\n\n커밋 `%s` · [Actions 실행](%s/%s/actions/runs/%s)\n\n' \
               "$marker" "$REVIEWED_HEAD" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-            printf '%s' "$REVIEW_BASE64" | base64 --decode | sed 's/^/    /'
+            printf '%s' "$REVIEW_BASE64" | base64 --decode
           } > "$body"
 
           ids=$(gh api --paginate "$comments" --jq \
