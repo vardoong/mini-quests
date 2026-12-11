@@ -27,18 +27,10 @@ public class QuestCommandService {
             throw new BusinessException(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND);
         }
 
-        if (userQuestRepository.existsByUserIdAndQuest_Id(userId, questId)) {
+        int insertedRows = userQuestRepository.insertIfNotAlreadyStarted(userId, questId);
+        if (insertedRows == 0) {
             throw new BusinessException(QuestErrorCode.QUEST_ALREADY_STARTED);
         }
-
-        Quest quest = optionalQuest.get();
-        UserQuest userQuest = UserQuest.builder()
-                .userId(userId)
-                .quest(quest)
-                .build();
-
-        userQuestRepository.save(userQuest);
-
     }
 
     @Transactional

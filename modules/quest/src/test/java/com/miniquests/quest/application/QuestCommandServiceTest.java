@@ -167,22 +167,14 @@ class QuestCommandServiceTest {
     void startsActiveQuest() {
         Long userId = 10L;
         Long questId = 20L;
-        Quest quest = activeQuest();
-
         when(questRepository.findByIdAndIsActiveTrue(questId))
-                .thenReturn(Optional.of(quest));
-        when(userQuestRepository.existsByUserIdAndQuest_Id(userId, questId))
-                .thenReturn(false);
+                .thenReturn(Optional.of(activeQuest()));
+        when(userQuestRepository.insertIfNotAlreadyStarted(userId, questId))
+                .thenReturn(1);
 
         questCommandService.start(userId, questId);
 
-        ArgumentCaptor<UserQuest> userQuestCaptor = ArgumentCaptor.forClass(UserQuest.class);
-        verify(userQuestRepository).save(userQuestCaptor.capture());
-
-        UserQuest savedUserQuest = userQuestCaptor.getValue();
-        assertEquals(userId, savedUserQuest.getUserId());
-        assertSame(quest, savedUserQuest.getQuest());
-        assertEquals(UserQuestStatus.IN_PROGRESS, savedUserQuest.getStatus());
+        verify(userQuestRepository).insertIfNotAlreadyStarted(userId, questId);
     }
 
     @Test
@@ -200,8 +192,7 @@ class QuestCommandServiceTest {
         assertEquals(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
 
-        verify(userQuestRepository, never()).existsByUserIdAndQuest_Id(userId, questId);
-        verify(userQuestRepository, never()).save(any(UserQuest.class));
+        verify(userQuestRepository, never()).insertIfNotAlreadyStarted(userId, questId);
     }
 
     @Test
@@ -211,8 +202,8 @@ class QuestCommandServiceTest {
         Long questId = 20L;
         when(questRepository.findByIdAndIsActiveTrue(questId))
                 .thenReturn(Optional.of(activeQuest()));
-        when(userQuestRepository.existsByUserIdAndQuest_Id(userId, questId))
-                .thenReturn(true);
+        when(userQuestRepository.insertIfNotAlreadyStarted(userId, questId))
+                .thenReturn(0);
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
@@ -221,7 +212,7 @@ class QuestCommandServiceTest {
         assertEquals(QuestErrorCode.QUEST_ALREADY_STARTED, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
 
-        verify(userQuestRepository, never()).save(any(UserQuest.class));
+        verify(userQuestRepository).insertIfNotAlreadyStarted(userId, questId);
     }
 
     @Test
