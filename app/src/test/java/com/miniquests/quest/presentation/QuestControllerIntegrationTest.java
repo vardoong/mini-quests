@@ -97,6 +97,18 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("iss 클레임이 없는 인증 토큰은 퀘스트 API 접근을 거부한다")
+    void rejectsAuthenticatedJwtWithoutIssuerClaim() throws Exception {
+        mockMvc.perform(get("/api/quests")
+                        .with(jwt().jwt(token -> token.subject(UUID.randomUUID().toString()))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().exists(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(jsonPath("$.code").value("APP-001"))
+                .andExpect(jsonPath("$.message")
+                        .value("인증 토큰에 필수 사용자 정보가 없습니다."));
+    }
+
+    @Test
     @DisplayName("subject 클레임이 없는 관리자 토큰은 관리자 API 접근을 거부한다")
     void rejectsAdminJwtWithoutSubjectClaim() throws Exception {
         mockMvc.perform(get("/api/admin/quests")
