@@ -83,6 +83,35 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("subject 클레임이 없는 인증 토큰은 퀘스트 API 접근을 거부한다")
+    void rejectsAuthenticatedJwtWithoutSubjectClaim() throws Exception {
+        mockMvc.perform(get("/api/quests")
+                        .with(jwt().jwt(token -> token
+                                .claim("iss", OIDC_ISSUER)
+                                .claims(claims -> claims.remove("sub")))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().exists(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(jsonPath("$.code").value("APP-001"))
+                .andExpect(jsonPath("$.message")
+                        .value("인증 토큰에 필수 사용자 정보가 없습니다."));
+    }
+
+    @Test
+    @DisplayName("subject 클레임이 없는 관리자 토큰은 관리자 API 접근을 거부한다")
+    void rejectsAdminJwtWithoutSubjectClaim() throws Exception {
+        mockMvc.perform(get("/api/admin/quests")
+                        .with(jwt()
+                                .jwt(token -> token
+                                        .claim("iss", OIDC_ISSUER)
+                                        .claims(claims -> claims.remove("sub")))
+                                .authorities(new SimpleGrantedAuthority("ROLE_QUEST_ADMIN"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("APP-001"))
+                .andExpect(jsonPath("$.message")
+                        .value("인증 토큰에 필수 사용자 정보가 없습니다."));
+    }
+
+    @Test
     @DisplayName("활성 회원은 퀘스트 API에 접근할 수 있다")
     void allowsActiveUserToAccessQuestApi() throws Exception {
         String subject = UUID.randomUUID().toString();
@@ -647,7 +676,7 @@ class QuestControllerIntegrationTest {
 
         mockMvc.perform(get("/api/quests")
                         .param("isActive", "false")
-                        .with(jwt()))
+                        .with(authenticatedJwtRequest()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].title").value(activeTitle))
@@ -661,7 +690,7 @@ class QuestControllerIntegrationTest {
     void rejectsSortRequestForActiveQuestList() throws Exception {
         mockMvc.perform(get("/api/quests")
                         .param("sort", "id,desc")
-                        .with(jwt()))
+                        .with(authenticatedJwtRequest()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("APP-003"))
                 .andExpect(jsonPath("$.message").value("요청 값이 유효하지 않습니다."))
@@ -675,7 +704,7 @@ class QuestControllerIntegrationTest {
     void capsActiveQuestPageSizeAtConfiguredMaximum() throws Exception {
         mockMvc.perform(get("/api/quests")
                         .param("size", "1000")
-                        .with(jwt()))
+                        .with(authenticatedJwtRequest()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.size").value(100));
     }
@@ -695,7 +724,7 @@ class QuestControllerIntegrationTest {
         mockMvc.perform(get("/api/quests")
                         .param("page", "0")
                         .param("size", "2")
-                        .with(jwt()))
+                        .with(authenticatedJwtRequest()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].id").value(firstQuest.getId()))
@@ -709,7 +738,7 @@ class QuestControllerIntegrationTest {
         mockMvc.perform(get("/api/quests")
                         .param("page", "1")
                         .param("size", "2")
-                        .with(jwt()))
+                        .with(authenticatedJwtRequest()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(thirdQuest.getId()))
@@ -729,7 +758,8 @@ class QuestControllerIntegrationTest {
         Quest savedQuest = questRepository.save(quest);
         questRepository.flush();
 
-        mockMvc.perform(get("/api/quests/{questId}", savedQuest.getId()).with(jwt()))
+        mockMvc.perform(get("/api/quests/{questId}", savedQuest.getId())
+                        .with(authenticatedJwtRequest()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(savedQuest.getId()))
                 .andExpect(jsonPath("$.title").value("상세 조회 퀘스트"))
@@ -747,7 +777,8 @@ class QuestControllerIntegrationTest {
         );
         questRepository.flush();
 
-        mockMvc.perform(get("/api/quests/{questId}", quest.getId()).with(jwt()))
+        mockMvc.perform(get("/api/quests/{questId}", quest.getId())
+                        .with(authenticatedJwtRequest()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("QUE-001"))
                 .andExpect(jsonPath("$.message").value("활성 퀘스트를 찾을 수 없습니다."));
@@ -924,6 +955,14 @@ class QuestControllerIntegrationTest {
                 .subject(subject)
                 .claim("name", displayName)
                 .claim("email", email));
+    }
+
+    private RequestPostProcessor authenticatedJwtRequest() {
+        return authenticatedJwt(
+                UUID.randomUUID().toString(),
+                "테스트 회원",
+                "test@example.com"
+        );
     }
 
     private RequestPostProcessor authenticatedAdminJwt(String subject) {
