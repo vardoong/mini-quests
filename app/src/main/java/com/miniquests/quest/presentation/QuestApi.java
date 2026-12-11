@@ -19,8 +19,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
-import java.util.List;
-
 @Tag(
         name = "[사용자] 퀘스트",
         description = "활성 퀘스트 조회, 시작·완료 및 내 퀘스트 조회"
@@ -93,14 +91,19 @@ public interface QuestApi {
 
     @Operation(
             summary = "내 퀘스트 목록 조회",
-            description = "로그인한 회원의 퀘스트를 시작 시각 내림차순으로 조회합니다."
+            description = "로그인한 회원의 퀘스트를 페이지 단위로 조회합니다. page는 0부터 시작하며 " +
+                    "시작 시각 내림차순, ID 내림차순으로 정렬됩니다. 정렬 요청은 지원하지 않습니다. " +
+                    "size의 기본값과 제한은 해당 파라미터 설명을 참고하세요."
     )
     @ApiResponse(responseCode = "200", description = "내 퀘스트 목록 조회 성공")
+    @ApiResponse(responseCode = "400", description = "지원하지 않는 정렬 또는 잘못된 요청 값",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "인증이 필요하거나 토큰 필수 정보가 누락됨",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "정지된 회원",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    List<MyQuestResponse> findMyQuests(
-            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt
+    PageResponse<MyQuestResponse> findMyQuests(
+            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+            @ParameterObject Pageable pageable
     );
 }

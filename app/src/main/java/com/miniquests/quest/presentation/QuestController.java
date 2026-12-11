@@ -5,6 +5,7 @@ import com.miniquests.dto.PageResponse;
 import com.miniquests.quest.application.QuestCommandService;
 import com.miniquests.quest.application.QuestQueryService;
 import com.miniquests.quest.domain.Quest;
+import com.miniquests.quest.domain.UserQuest;
 import com.miniquests.quest.error.QuestErrorCode;
 import com.miniquests.quest.presentation.dto.MyQuestResponse;
 import com.miniquests.quest.presentation.dto.QuestResponse;
@@ -20,7 +21,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/quests")
@@ -74,10 +74,19 @@ public class QuestController implements QuestApi {
     }
 
     @GetMapping("/my")
-    public List<MyQuestResponse> findMyQuests(@AuthenticationPrincipal Jwt jwt) {
+    public PageResponse<MyQuestResponse> findMyQuests(
+            @AuthenticationPrincipal Jwt jwt,
+            Pageable pageable
+    ) {
+        PageableSortValidator.rejectSort(pageable);
+
         User user = jwtUserResolver.resolve(jwt);
-        return questQueryService.findMyQuests(user.getId()).stream()
-                .map(MyQuestResponse::from)
-                .toList();
+        Page<UserQuest> items = questQueryService.findMyQuests(user.getId(), pageable);
+        return new PageResponse<>(
+                items.getContent().stream()
+                        .map(MyQuestResponse::from)
+                        .toList(),
+                PageResponse.PageInfo.from(items)
+        );
     }
 }

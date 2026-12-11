@@ -48,6 +48,12 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/admin/quests'].get.parameters[?(@.name == 'size')].schema.maximum")
                         .value(contains(100)))
                 .andExpect(jsonPath("$.paths['/api/admin/quests'].get.parameters[?(@.name == 'size')].schema['default']")
+                        .value(contains(20)))
+                .andExpect(jsonPath("$.paths['/api/quests/my'].get.parameters[?(@.name == 'size')].schema.minimum")
+                        .value(contains(1)))
+                .andExpect(jsonPath("$.paths['/api/quests/my'].get.parameters[?(@.name == 'size')].schema.maximum")
+                        .value(contains(100)))
+                .andExpect(jsonPath("$.paths['/api/quests/my'].get.parameters[?(@.name == 'size')].schema['default']")
                         .value(contains(20)));
     }
 }

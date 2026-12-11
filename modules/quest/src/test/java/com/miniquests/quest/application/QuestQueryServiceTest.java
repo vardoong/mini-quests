@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
@@ -141,7 +142,7 @@ class QuestQueryServiceTest {
     }
 
     @Test
-    @DisplayName("회원의 퀘스트 진행 목록을 반환한다")
+    @DisplayName("회원의 퀘스트 진행 목록을 고정 정렬과 페이지 정보로 반환한다")
     void findsMyQuests() {
         Long userId = 10L;
         Quest quest = Quest.builder()
@@ -152,22 +153,35 @@ class QuestQueryServiceTest {
                 .userId(userId)
                 .quest(quest)
                 .build();
-        List<UserQuest> expected = List.of(userQuest);
-        when(userQuestRepository.findAllByUserIdOrderByStartedAtDesc(userId))
+        Pageable requestedPageable = PageRequest.of(1, 10);
+        Pageable stablePageable = PageRequest.of(
+                1,
+                10,
+                Sort.by(Sort.Order.desc("startedAt"), Sort.Order.desc("id"))
+        );
+        Page<UserQuest> expected = new PageImpl<>(List.of(userQuest), stablePageable, 11);
+        when(userQuestRepository.findAllByUserId(userId, stablePageable))
                 .thenReturn(expected);
 
-        assertEquals(expected, questQueryService.findMyQuests(userId));
-        verify(userQuestRepository).findAllByUserIdOrderByStartedAtDesc(userId);
+        assertEquals(expected, questQueryService.findMyQuests(userId, requestedPageable));
+        verify(userQuestRepository).findAllByUserId(userId, stablePageable);
     }
 
     @Test
-    @DisplayName("회원의 퀘스트 진행 정보가 없으면 빈 목록을 반환한다")
+    @DisplayName("회원의 퀘스트 진행 정보가 없으면 빈 페이지를 반환한다")
     void returnsEmptyWhenMemberHasNoQuests() {
         Long userId = 10L;
-        when(userQuestRepository.findAllByUserIdOrderByStartedAtDesc(userId))
-                .thenReturn(List.of());
+        Pageable requestedPageable = PageRequest.of(0, 20);
+        Pageable stablePageable = PageRequest.of(
+                0,
+                20,
+                Sort.by(Sort.Order.desc("startedAt"), Sort.Order.desc("id"))
+        );
+        Page<UserQuest> emptyPage = Page.empty(stablePageable);
+        when(userQuestRepository.findAllByUserId(userId, stablePageable))
+                .thenReturn(emptyPage);
 
-        assertEquals(List.of(), questQueryService.findMyQuests(userId));
-        verify(userQuestRepository).findAllByUserIdOrderByStartedAtDesc(userId);
+        assertEquals(emptyPage, questQueryService.findMyQuests(userId, requestedPageable));
+        verify(userQuestRepository).findAllByUserId(userId, stablePageable);
     }
 }
