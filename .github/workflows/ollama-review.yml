@@ -14,6 +14,8 @@ jobs:
     if: github.event.deleted != true && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      comment: ${{ steps.result.outputs.comment }}
     env:
       OLLAMA_HOST: http://127.0.0.1:11434
       OLLAMA_MODEL: qwen3:4b-instruct
@@ -28,11 +30,16 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [[ "$EVENT" == pull_request ]]; then
             base=$(git rev-parse HEAD^1)
-            if ! git show "$base:.github/scripts/ollama_review.py" > "$RUNNER_TEMP/ollama_review.py"; then
+            if git cat-file -e "$base:.github/scripts/ollama_review.py"; then
+              git show "$base:.github/scripts/ollama_review.py" > "$RUNNER_TEMP/ollama_review.py"
+            elif [[ "$SAME_REPO" == true ]]; then
+              cp .github/scripts/ollama_review.py "$RUNNER_TEMP/ollama_review.py"
+            else
               echo 'PR 대상 브랜치에 Ollama 리뷰 스크립트를 먼저 추가해야 합니다.' >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -72,6 +79,7 @@ jobs:
           ollama pull "$OLLAMA_MODEL"
 
       - name: Review and publish job summary
+        id: result
         if: steps.patch.outputs.ready == 'true'
         run: |
           status=0
@@ -86,3 +94,57 @@ jobs:
             echo
             sed 's/^/    /' "$RUNNER_TEMP/review.txt"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            {
+              printf 'comment='
+              base64 -w 0 "$RUNNER_TEMP/review.txt"
+              printf '\n'
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+  comment:
+    needs: review
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.review.outputs.comment != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: ollama-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Create or update PR comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+          REVIEW_BASE64: ${{ needs.review.outputs.comment }}
+        run: |
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          if [[ $(gh api "$pr" --jq '.head.sha') != "$REVIEWED_HEAD" ]]; then
+            echo '새 커밋이 올라와 이전 리뷰의 댓글 등록을 건너뜁니다.'
+            exit 0
+          fi
+
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+          marker='<!-- mini-quests-ollama-review -->'
+          body="$RUNNER_TEMP/ollama-comment.md"
+          {
+            # Preserve the Markdown backticks in the format string.
+            # shellcheck disable=SC2016
+            printf '%s\n### Ollama 코드 리뷰\n\n커밋 `%s` · [Actions 실행](%s/%s/actions/runs/%s)\n\n' \
+              "$marker" "$REVIEWED_HEAD" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf '%s' "$REVIEW_BASE64" | base64 --decode | sed 's/^/    /'
+          } > "$body"
+
+          ids=$(gh api --paginate "$comments" --jq \
+            '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- mini-quests-ollama-review -->"))) | .id')
+          if [[ -n "$ids" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/${ids%%$'\n'*}" \
+              -F "body=@$body" --silent
+          else
+            gh api --method POST "$comments" -F "body=@$body" --silent
+          fi
