@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -84,6 +85,44 @@ class UserControllerIntegrationTest {
                 .andExpect(jsonPath("$.message").value("인증 토큰에 필수 사용자 정보가 없습니다."));
 
         assertEquals(userCountBeforeRequest, userRepository.count());
+    }
+
+    @Test
+    @DisplayName("표시 이름 클레임이 없는 인증 토큰은 회원 생성을 거부한다")
+    void rejectsAuthenticatedJwtWithoutDisplayNameClaims() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        long userCountBeforeRequest = userRepository.count();
+
+        mockMvc.perform(get("/api/users/me")
+                        .with(jwt().jwt(token -> token
+                                .claim("iss", OIDC_ISSUER)
+                                .subject(subject))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("APP-001"))
+                .andExpect(jsonPath("$.message")
+                        .value("인증 토큰에 필수 사용자 정보가 없습니다."));
+
+        assertEquals(userCountBeforeRequest, userRepository.count());
+        assertTrue(userRepository.findByOidcIssuerAndOidcSubject(OIDC_ISSUER, subject).isEmpty());
+    }
+
+    @Test
+    @DisplayName("name 클레임이 없으면 preferred_username으로 회원을 생성한다")
+    void createsUserWithPreferredUsernameWhenNameClaimIsMissing() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        String preferredUsername = "대체 사용자명";
+
+        mockMvc.perform(get("/api/users/me")
+                        .with(jwt().jwt(token -> token
+                                .claim("iss", OIDC_ISSUER)
+                                .subject(subject)
+                                .claim("preferred_username", preferredUsername))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value(preferredUsername));
+
+        User createdUser = userRepository.findByOidcIssuerAndOidcSubject(OIDC_ISSUER, subject)
+                .orElseThrow();
+        assertEquals(preferredUsername, createdUser.getDisplayName());
     }
 
     @Test

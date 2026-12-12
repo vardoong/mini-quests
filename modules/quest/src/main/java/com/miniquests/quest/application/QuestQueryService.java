@@ -12,7 +12,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -35,8 +34,17 @@ public class QuestQueryService {
         return questRepository.findByIdAndIsActiveTrue(questId);
     }
 
-    public List<UserQuest> findMyQuests(Long userId) {
-        return userQuestRepository.findAllByUserIdOrderByStartedAtDesc(userId);
+    public Page<UserQuest> findMyQuests(Long userId, Pageable pageable) {
+        Sort stableSort = Sort.by(
+                Sort.Order.desc("startedAt"),
+                Sort.Order.desc("id")
+        );
+        Pageable stablePageable = PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                stableSort
+        );
+        return userQuestRepository.findAllByUserId(userId, stablePageable);
     }
 
     public Page<Quest> getAllQuests(Boolean isActive, Pageable pageable) {

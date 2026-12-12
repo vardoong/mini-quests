@@ -21,11 +21,14 @@ public class JwtUserResolver {
         if (displayName == null || displayName.isBlank()) {
             displayName = jwt.getClaimAsString("preferred_username");
         }
+        if (displayName == null || displayName.isBlank()) {
+            throw new BusinessException(AppErrorCode.MISSING_REQUIRED_CLAIMS);
+        }
 
         URL issuer = jwt.getIssuer();
         String subject = jwt.getSubject();
 
-        if (issuer == null || subject == null) {
+        if (issuer == null || subject == null || subject.isBlank()) {
             throw new BusinessException(AppErrorCode.MISSING_REQUIRED_CLAIMS);
         }
 

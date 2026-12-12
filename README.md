@@ -12,7 +12,7 @@ https://vardoong.github.io/mini-quests/
 |----------|-----------------------------------|
 | Language | java 21                           |
 | Build    | Gradle                            |
-| Server   | Spring Boot 4.1.2                 |
+| Server   | Spring Boot 4.1.3                 |
 | DB       | PostgreSQL                        |
 | ORM      | Spring Data JPA<br/>Hibernate     |
 | API 명세 | springdoc Open API<br/>Swagger UI |

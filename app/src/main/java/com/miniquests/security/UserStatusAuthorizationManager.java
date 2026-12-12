@@ -36,10 +36,8 @@ public class UserStatusAuthorizationManager
         URL issuer = jwt.getIssuer();
         String subject = jwt.getSubject();
 
-        // 필수 claim 검증은 JWT를 사용하는 서비스 경계(JwtUserResolver)에서 처리
-        // 회원 식별 정보가 없는 토큰은 여기서 정지 회원으로 판단하지 않음
-        if (issuer == null || subject == null) {
-            return new AuthorizationDecision(true);
+        if (issuer == null || subject == null || subject.isBlank()) {
+            throw new MissingRequiredClaimsAuthenticationException();
         }
 
         boolean suspended = userService.isSuspendedUser(issuer.toString(), subject);

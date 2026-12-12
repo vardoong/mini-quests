@@ -36,7 +36,9 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint 
         // Bearer 인증에 맞는 상태 코드와 WWW-Authenticate 헤더를 설정
         bearerEntryPoint.commence(request, response, authException);
 
-        AppErrorCode errorCode = AppErrorCode.AUTHENTICATION_REQUIRED;
+        AppErrorCode errorCode = authException instanceof MissingRequiredClaimsAuthenticationException
+                ? AppErrorCode.MISSING_REQUIRED_CLAIMS
+                : AppErrorCode.AUTHENTICATION_REQUIRED;
 
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
