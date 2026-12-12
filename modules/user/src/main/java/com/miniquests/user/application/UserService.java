@@ -24,21 +24,14 @@ public class UserService {
     ) {
         Optional<User> userOptional = userRepository.findByOidcIssuerAndOidcSubject(oidcIssuer, oidcSubject);
 
-        // userOptional 있으면 회원정보 반환
         if (userOptional.isPresent()) {
             return userOptional.get();
         }
 
-        // userOptional 없으면 생성하고 반환
-        User user = User.builder()
-                .displayName(displayName)
-                .oidcIssuer(oidcIssuer)
-                .oidcSubject(oidcSubject)
-                .email(email)
-                .status(UserStatus.ACTIVE)
-                .build();
+        userRepository.insertIfNotExists(displayName, oidcIssuer, oidcSubject, email);
 
-        return userRepository.save(user);
+        return userRepository.findByOidcIssuerAndOidcSubject(oidcIssuer, oidcSubject)
+                .orElseThrow(() -> new IllegalStateException("회원 생성 후 조회에 실패했습니다."));
     }
 
     @Transactional(readOnly = true)

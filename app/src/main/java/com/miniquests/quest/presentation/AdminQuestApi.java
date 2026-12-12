@@ -51,6 +51,8 @@ public interface AdminQuestApi {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "관리자 권한 부족 또는 정지된 회원",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "다른 요청에서 퀘스트가 먼저 변경됨",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "퀘스트를 찾을 수 없음",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     void activate(
@@ -87,6 +89,8 @@ public interface AdminQuestApi {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "관리자 권한 부족 또는 정지된 회원",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "다른 요청에서 퀘스트가 먼저 변경됨",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "퀘스트를 찾을 수 없음",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     void deactivate(
@@ -102,6 +106,8 @@ public interface AdminQuestApi {
     @ApiResponse(responseCode = "401", description = "인증되지 않은 요청",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "관리자 권한 부족 또는 정지된 회원",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "다른 요청에서 퀘스트가 먼저 변경됨",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "퀘스트를 찾을 수 없음",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))

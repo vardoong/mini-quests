@@ -845,6 +845,25 @@ class QuestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("비활성 퀘스트는 시작할 수 없고 진행 정보도 저장하지 않는다")
+    void rejectsStartingInactiveQuest() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        Quest inactiveQuest = questRepository.saveAndFlush(Quest.builder()
+                .title("비활성 시작 거부 퀘스트")
+                .description("비활성 퀘스트는 시작할 수 없음")
+                .build());
+
+        mockMvc.perform(post("/api/quests/{questId}/start", inactiveQuest.getId())
+                        .with(authenticatedJwt(subject, "테스트 회원", "test@example.com")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("QUE-001"));
+
+        User user = userRepository.findByOidcIssuerAndOidcSubject(OIDC_ISSUER, subject)
+                .orElseThrow();
+        assertTrue(userQuestRepository.findByUserIdAndQuest_Id(user.getId(), inactiveQuest.getId()).isEmpty());
+    }
+
+    @Test
     @DisplayName("인증되지 않은 요청은 퀘스트를 완료할 수 없다")
     void rejectsUnauthenticatedQuestCompletion() throws Exception {
         mockMvc.perform(post("/api/quests/{questId}/complete", 1L))

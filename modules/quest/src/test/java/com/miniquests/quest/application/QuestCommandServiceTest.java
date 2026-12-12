@@ -14,6 +14,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.time.Instant;
 import java.util.Map;
@@ -163,26 +164,35 @@ class QuestCommandServiceTest {
     }
 
     @Test
+    @DisplayName("다른 요청이 먼저 퀘스트를 수정하면 충돌 오류를 반환한다")
+    void mapsOptimisticLockFailureWhenUpdatingQuest() {
+        Long questId = 20L;
+        Quest quest = activeQuest();
+        when(questRepository.findById(questId)).thenReturn(Optional.of(quest));
+        when(questRepository.save(any(Quest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(new ObjectOptimisticLockingFailureException(Quest.class, questId))
+                .when(questRepository).flush();
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> questCommandService.put(questId, "변경된 퀘스트", "변경된 설명")
+        );
+
+        assertEquals(QuestErrorCode.QUEST_MODIFIED_CONCURRENTLY, exception.getErrorCode());
+    }
+
+    @Test
     @DisplayName("활성 퀘스트를 처음 시작하면 진행 정보를 저장한다")
     void startsActiveQuest() {
         Long userId = 10L;
         Long questId = 20L;
-        Quest quest = activeQuest();
-
-        when(questRepository.findByIdAndIsActiveTrue(questId))
-                .thenReturn(Optional.of(quest));
-        when(userQuestRepository.existsByUserIdAndQuest_Id(userId, questId))
-                .thenReturn(false);
+        when(userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId))
+                .thenReturn(1);
 
         questCommandService.start(userId, questId);
 
-        ArgumentCaptor<UserQuest> userQuestCaptor = ArgumentCaptor.forClass(UserQuest.class);
-        verify(userQuestRepository).save(userQuestCaptor.capture());
-
-        UserQuest savedUserQuest = userQuestCaptor.getValue();
-        assertEquals(userId, savedUserQuest.getUserId());
-        assertSame(quest, savedUserQuest.getQuest());
-        assertEquals(UserQuestStatus.IN_PROGRESS, savedUserQuest.getStatus());
+        verify(userQuestRepository).insertIfActiveAndNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository, never()).existsByUserIdAndQuest_Id(userId, questId);
     }
 
     @Test
@@ -190,8 +200,10 @@ class QuestCommandServiceTest {
     void doesNotStartWhenActiveQuestDoesNotExist() {
         Long userId = 10L;
         Long questId = 20L;
-        when(questRepository.findByIdAndIsActiveTrue(questId))
-                .thenReturn(Optional.empty());
+        when(userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId))
+                .thenReturn(0);
+        when(userQuestRepository.existsByUserIdAndQuest_Id(userId, questId))
+                .thenReturn(false);
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
@@ -200,8 +212,8 @@ class QuestCommandServiceTest {
         assertEquals(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
 
-        verify(userQuestRepository, never()).existsByUserIdAndQuest_Id(userId, questId);
-        verify(userQuestRepository, never()).save(any(UserQuest.class));
+        verify(userQuestRepository).insertIfActiveAndNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository).existsByUserIdAndQuest_Id(userId, questId);
     }
 
     @Test
@@ -209,8 +221,8 @@ class QuestCommandServiceTest {
     void doesNotStartAlreadyStartedQuest() {
         Long userId = 10L;
         Long questId = 20L;
-        when(questRepository.findByIdAndIsActiveTrue(questId))
-                .thenReturn(Optional.of(activeQuest()));
+        when(userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId))
+                .thenReturn(0);
         when(userQuestRepository.existsByUserIdAndQuest_Id(userId, questId))
                 .thenReturn(true);
 
@@ -221,7 +233,8 @@ class QuestCommandServiceTest {
         assertEquals(QuestErrorCode.QUEST_ALREADY_STARTED, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
 
-        verify(userQuestRepository, never()).save(any(UserQuest.class));
+        verify(userQuestRepository).insertIfActiveAndNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository).existsByUserIdAndQuest_Id(userId, questId);
     }
 
     @Test
@@ -231,7 +244,6 @@ class QuestCommandServiceTest {
         Long questId = 20L;
         Instant completedAt = Instant.parse("2026-11-26T10:00:00Z");
         UserQuest userQuest = userQuest(userId, activeQuest());
-
         when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
                 .thenReturn(Optional.of(userQuest));
 
@@ -239,7 +251,7 @@ class QuestCommandServiceTest {
 
         assertEquals(UserQuestStatus.COMPLETED, userQuest.getStatus());
         assertEquals(completedAt, userQuest.getCompletedAt());
-        verify(userQuestRepository).findByUserIdAndQuest_Id(userId, questId);
+        verify(userQuestRepository).flush();
     }
 
     @Test
@@ -257,6 +269,7 @@ class QuestCommandServiceTest {
         );
         assertEquals(QuestErrorCode.USER_QUEST_NOT_FOUND, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
+        verify(userQuestRepository, never()).flush();
     }
 
     @Test
@@ -281,6 +294,27 @@ class QuestCommandServiceTest {
 
         assertEquals(UserQuestStatus.COMPLETED, userQuest.getStatus());
         assertEquals(firstCompletedAt, userQuest.getCompletedAt());
+        verify(userQuestRepository, never()).flush();
+    }
+
+    @Test
+    @DisplayName("완료 시점에 낙관적 잠금 충돌이 나면 이미 완료된 퀘스트 오류를 반환한다")
+    void mapsOptimisticLockFailureToAlreadyCompleted() {
+        Long userId = 10L;
+        Long questId = 20L;
+        Instant completedAt = Instant.parse("2026-11-26T10:00:00Z");
+        UserQuest userQuest = userQuest(userId, activeQuest());
+        when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
+                .thenReturn(Optional.of(userQuest));
+        doThrow(new ObjectOptimisticLockingFailureException(UserQuest.class, 1L))
+                .when(userQuestRepository).flush();
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> questCommandService.complete(userId, questId, completedAt)
+        );
+
+        assertEquals(QuestErrorCode.QUEST_ALREADY_COMPLETED, exception.getErrorCode());
     }
 
     private UserQuest userQuest(Long userId, Quest quest) {

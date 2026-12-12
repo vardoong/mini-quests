@@ -7,10 +7,12 @@ import com.miniquests.quest.error.QuestErrorCode;
 import com.miniquests.quest.repository.QuestRepository;
 import com.miniquests.quest.repository.UserQuestRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -22,31 +24,26 @@ public class QuestCommandService {
 
     @Transactional
     public void start(Long userId, Long questId) {
-        Optional<Quest> optionalQuest = questRepository.findByIdAndIsActiveTrue(questId);
-        if (optionalQuest.isEmpty()) {
-            throw new BusinessException(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND);
-        }
-
-        if (userQuestRepository.existsByUserIdAndQuest_Id(userId, questId)) {
+        int insertedRows = userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId);
+        if (insertedRows == 0) {
+            if (!userQuestRepository.existsByUserIdAndQuest_Id(userId, questId)) {
+                throw new BusinessException(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND);
+            }
             throw new BusinessException(QuestErrorCode.QUEST_ALREADY_STARTED);
         }
-
-        Quest quest = optionalQuest.get();
-        UserQuest userQuest = UserQuest.builder()
-                .userId(userId)
-                .quest(quest)
-                .build();
-
-        userQuestRepository.save(userQuest);
-
     }
 
     @Transactional
     public void complete(Long userId, Long questId, Instant completedAt) {
         UserQuest userQuest = userQuestRepository.findByUserIdAndQuest_Id(userId, questId)
                 .orElseThrow(() -> new BusinessException(QuestErrorCode.USER_QUEST_NOT_FOUND));
+        userQuest.complete(Objects.requireNonNull(completedAt));
 
-        userQuest.complete(completedAt);
+        try {
+            userQuestRepository.flush();
+        } catch (OptimisticLockingFailureException exception) {
+            throw new BusinessException(QuestErrorCode.QUEST_ALREADY_COMPLETED);
+        }
     }
 
     @Transactional
@@ -69,6 +66,7 @@ public class QuestCommandService {
         Quest quest = optionalQuest.get();
         quest.active();
         questRepository.save(quest);
+        flushQuestChanges();
     }
 
     @Transactional
@@ -81,6 +79,7 @@ public class QuestCommandService {
         Quest quest = optionalQuest.get();
         quest.deactivate();
         questRepository.save(quest);
+        flushQuestChanges();
     }
 
     @Transactional
@@ -92,6 +91,16 @@ public class QuestCommandService {
 
         Quest quest = optionalQuest.get();
         quest.update(title, description);
-        return questRepository.save(quest);
+        Quest updatedQuest = questRepository.save(quest);
+        flushQuestChanges();
+        return updatedQuest;
+    }
+
+    private void flushQuestChanges() {
+        try {
+            questRepository.flush();
+        } catch (OptimisticLockingFailureException exception) {
+            throw new BusinessException(QuestErrorCode.QUEST_MODIFIED_CONCURRENTLY);
+        }
     }
 }

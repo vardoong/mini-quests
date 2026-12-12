@@ -3,12 +3,29 @@ package com.miniquests.quest.repository;
 import com.miniquests.quest.domain.UserQuest;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
 public interface UserQuestRepository extends JpaRepository<UserQuest, Long> {
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO public.user_quests (user_id, quest_id)
+            SELECT :userId, q.id
+              FROM public.quests q
+             WHERE q.id = :questId
+               AND q.is_active = TRUE
+            ON CONFLICT ON CONSTRAINT uq_user_quests_user_quest DO NOTHING
+            """, nativeQuery = true)
+    int insertIfActiveAndNotAlreadyStarted(
+            @Param("userId") Long userId,
+            @Param("questId") Long questId
+    );
 
     boolean existsByUserIdAndQuest_Id(Long userId, Long questId);
 
