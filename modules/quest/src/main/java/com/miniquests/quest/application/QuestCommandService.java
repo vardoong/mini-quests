@@ -24,13 +24,11 @@ public class QuestCommandService {
 
     @Transactional
     public void start(Long userId, Long questId) {
-        Optional<Quest> optionalQuest = questRepository.findByIdAndIsActiveTrue(questId);
-        if (optionalQuest.isEmpty()) {
-            throw new BusinessException(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND);
-        }
-
-        int insertedRows = userQuestRepository.insertIfNotAlreadyStarted(userId, questId);
+        int insertedRows = userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId);
         if (insertedRows == 0) {
+            if (!userQuestRepository.existsByUserIdAndQuest_Id(userId, questId)) {
+                throw new BusinessException(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND);
+            }
             throw new BusinessException(QuestErrorCode.QUEST_ALREADY_STARTED);
         }
     }

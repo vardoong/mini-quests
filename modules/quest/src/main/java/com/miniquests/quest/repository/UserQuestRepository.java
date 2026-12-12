@@ -16,13 +16,18 @@ public interface UserQuestRepository extends JpaRepository<UserQuest, Long> {
     @Modifying
     @Query(value = """
             INSERT INTO public.user_quests (user_id, quest_id)
-            VALUES (:userId, :questId)
+            SELECT :userId, q.id
+              FROM public.quests q
+             WHERE q.id = :questId
+               AND q.is_active = TRUE
             ON CONFLICT ON CONSTRAINT uq_user_quests_user_quest DO NOTHING
             """, nativeQuery = true)
-    int insertIfNotAlreadyStarted(
+    int insertIfActiveAndNotAlreadyStarted(
             @Param("userId") Long userId,
             @Param("questId") Long questId
     );
+
+    boolean existsByUserIdAndQuest_Id(Long userId, Long questId);
 
     Optional<UserQuest> findByUserIdAndQuest_Id(Long userId, Long questId);
 

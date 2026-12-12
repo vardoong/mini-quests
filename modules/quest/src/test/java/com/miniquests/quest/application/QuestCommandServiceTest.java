@@ -164,18 +164,35 @@ class QuestCommandServiceTest {
     }
 
     @Test
+    @DisplayName("다른 요청이 먼저 퀘스트를 수정하면 충돌 오류를 반환한다")
+    void mapsOptimisticLockFailureWhenUpdatingQuest() {
+        Long questId = 20L;
+        Quest quest = activeQuest();
+        when(questRepository.findById(questId)).thenReturn(Optional.of(quest));
+        when(questRepository.save(any(Quest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(new ObjectOptimisticLockingFailureException(Quest.class, questId))
+                .when(questRepository).flush();
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> questCommandService.put(questId, "변경된 퀘스트", "변경된 설명")
+        );
+
+        assertEquals(QuestErrorCode.QUEST_MODIFIED_CONCURRENTLY, exception.getErrorCode());
+    }
+
+    @Test
     @DisplayName("활성 퀘스트를 처음 시작하면 진행 정보를 저장한다")
     void startsActiveQuest() {
         Long userId = 10L;
         Long questId = 20L;
-        when(questRepository.findByIdAndIsActiveTrue(questId))
-                .thenReturn(Optional.of(activeQuest()));
-        when(userQuestRepository.insertIfNotAlreadyStarted(userId, questId))
+        when(userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId))
                 .thenReturn(1);
 
         questCommandService.start(userId, questId);
 
-        verify(userQuestRepository).insertIfNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository).insertIfActiveAndNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository, never()).existsByUserIdAndQuest_Id(userId, questId);
     }
 
     @Test
@@ -183,8 +200,10 @@ class QuestCommandServiceTest {
     void doesNotStartWhenActiveQuestDoesNotExist() {
         Long userId = 10L;
         Long questId = 20L;
-        when(questRepository.findByIdAndIsActiveTrue(questId))
-                .thenReturn(Optional.empty());
+        when(userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId))
+                .thenReturn(0);
+        when(userQuestRepository.existsByUserIdAndQuest_Id(userId, questId))
+                .thenReturn(false);
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
@@ -193,7 +212,8 @@ class QuestCommandServiceTest {
         assertEquals(QuestErrorCode.ACTIVE_QUEST_NOT_FOUND, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
 
-        verify(userQuestRepository, never()).insertIfNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository).insertIfActiveAndNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository).existsByUserIdAndQuest_Id(userId, questId);
     }
 
     @Test
@@ -201,10 +221,10 @@ class QuestCommandServiceTest {
     void doesNotStartAlreadyStartedQuest() {
         Long userId = 10L;
         Long questId = 20L;
-        when(questRepository.findByIdAndIsActiveTrue(questId))
-                .thenReturn(Optional.of(activeQuest()));
-        when(userQuestRepository.insertIfNotAlreadyStarted(userId, questId))
+        when(userQuestRepository.insertIfActiveAndNotAlreadyStarted(userId, questId))
                 .thenReturn(0);
+        when(userQuestRepository.existsByUserIdAndQuest_Id(userId, questId))
+                .thenReturn(true);
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
