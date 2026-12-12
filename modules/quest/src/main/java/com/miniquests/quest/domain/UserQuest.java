@@ -24,6 +24,10 @@ public class UserQuest {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @Column(name = "user_id", nullable = false, updatable = false)
     private Long userId;
 

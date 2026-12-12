@@ -2,11 +2,12 @@ package com.miniquests.quest.application;
 
 import com.miniquests.common.error.BusinessException;
 import com.miniquests.quest.domain.Quest;
-import com.miniquests.quest.domain.UserQuestStatus;
+import com.miniquests.quest.domain.UserQuest;
 import com.miniquests.quest.error.QuestErrorCode;
 import com.miniquests.quest.repository.QuestRepository;
 import com.miniquests.quest.repository.UserQuestRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,23 +37,15 @@ public class QuestCommandService {
 
     @Transactional
     public void complete(Long userId, Long questId, Instant completedAt) {
-        Objects.requireNonNull(completedAt);
+        UserQuest userQuest = userQuestRepository.findByUserIdAndQuest_Id(userId, questId)
+                .orElseThrow(() -> new BusinessException(QuestErrorCode.USER_QUEST_NOT_FOUND));
+        userQuest.complete(Objects.requireNonNull(completedAt));
 
-        int updatedRows = userQuestRepository.completeIfInProgress(
-                userId,
-                questId,
-                completedAt,
-                UserQuestStatus.IN_PROGRESS,
-                UserQuestStatus.COMPLETED
-        );
-        if (updatedRows == 1) {
-            return;
+        try {
+            userQuestRepository.flush();
+        } catch (OptimisticLockingFailureException exception) {
+            throw new BusinessException(QuestErrorCode.QUEST_ALREADY_COMPLETED);
         }
-
-        if (userQuestRepository.findByUserIdAndQuest_Id(userId, questId).isEmpty()) {
-            throw new BusinessException(QuestErrorCode.USER_QUEST_NOT_FOUND);
-        }
-        throw new BusinessException(QuestErrorCode.QUEST_ALREADY_COMPLETED);
     }
 
     @Transactional

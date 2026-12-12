@@ -14,6 +14,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.time.Instant;
 import java.util.Map;
@@ -221,24 +222,15 @@ class QuestCommandServiceTest {
         Long userId = 10L;
         Long questId = 20L;
         Instant completedAt = Instant.parse("2026-11-26T10:00:00Z");
-        when(userQuestRepository.completeIfInProgress(
-                userId,
-                questId,
-                completedAt,
-                UserQuestStatus.IN_PROGRESS,
-                UserQuestStatus.COMPLETED
-        )).thenReturn(1);
+        UserQuest userQuest = userQuest(userId, activeQuest());
+        when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
+                .thenReturn(Optional.of(userQuest));
 
         questCommandService.complete(userId, questId, completedAt);
 
-        verify(userQuestRepository).completeIfInProgress(
-                userId,
-                questId,
-                completedAt,
-                UserQuestStatus.IN_PROGRESS,
-                UserQuestStatus.COMPLETED
-        );
-        verify(userQuestRepository, never()).findByUserIdAndQuest_Id(userId, questId);
+        assertEquals(UserQuestStatus.COMPLETED, userQuest.getStatus());
+        assertEquals(completedAt, userQuest.getCompletedAt());
+        verify(userQuestRepository).flush();
     }
 
     @Test
@@ -247,13 +239,6 @@ class QuestCommandServiceTest {
         Long userId = 10L;
         Long questId = 20L;
         Instant completedAt = Instant.parse("2026-11-26T10:00:00Z");
-        when(userQuestRepository.completeIfInProgress(
-                userId,
-                questId,
-                completedAt,
-                UserQuestStatus.IN_PROGRESS,
-                UserQuestStatus.COMPLETED
-        )).thenReturn(0);
         when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
                 .thenReturn(Optional.empty());
 
@@ -263,6 +248,7 @@ class QuestCommandServiceTest {
         );
         assertEquals(QuestErrorCode.USER_QUEST_NOT_FOUND, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
+        verify(userQuestRepository, never()).flush();
     }
 
     @Test
@@ -275,13 +261,6 @@ class QuestCommandServiceTest {
         UserQuest userQuest = userQuest(userId, activeQuest());
         userQuest.complete(firstCompletedAt);
 
-        when(userQuestRepository.completeIfInProgress(
-                userId,
-                questId,
-                secondCompletedAt,
-                UserQuestStatus.IN_PROGRESS,
-                UserQuestStatus.COMPLETED
-        )).thenReturn(0);
         when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
                 .thenReturn(Optional.of(userQuest));
 
@@ -294,6 +273,27 @@ class QuestCommandServiceTest {
 
         assertEquals(UserQuestStatus.COMPLETED, userQuest.getStatus());
         assertEquals(firstCompletedAt, userQuest.getCompletedAt());
+        verify(userQuestRepository, never()).flush();
+    }
+
+    @Test
+    @DisplayName("완료 시점에 낙관적 잠금 충돌이 나면 이미 완료된 퀘스트 오류를 반환한다")
+    void mapsOptimisticLockFailureToAlreadyCompleted() {
+        Long userId = 10L;
+        Long questId = 20L;
+        Instant completedAt = Instant.parse("2026-11-26T10:00:00Z");
+        UserQuest userQuest = userQuest(userId, activeQuest());
+        when(userQuestRepository.findByUserIdAndQuest_Id(userId, questId))
+                .thenReturn(Optional.of(userQuest));
+        doThrow(new ObjectOptimisticLockingFailureException(UserQuest.class, 1L))
+                .when(userQuestRepository).flush();
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> questCommandService.complete(userId, questId, completedAt)
+        );
+
+        assertEquals(QuestErrorCode.QUEST_ALREADY_COMPLETED, exception.getErrorCode());
     }
 
     private UserQuest userQuest(Long userId, Quest quest) {
