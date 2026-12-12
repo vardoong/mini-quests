@@ -66,6 +66,7 @@ public class QuestCommandService {
         Quest quest = optionalQuest.get();
         quest.active();
         questRepository.save(quest);
+        flushQuestChanges();
     }
 
     @Transactional
@@ -78,6 +79,7 @@ public class QuestCommandService {
         Quest quest = optionalQuest.get();
         quest.deactivate();
         questRepository.save(quest);
+        flushQuestChanges();
     }
 
     @Transactional
@@ -89,6 +91,16 @@ public class QuestCommandService {
 
         Quest quest = optionalQuest.get();
         quest.update(title, description);
-        return questRepository.save(quest);
+        Quest updatedQuest = questRepository.save(quest);
+        flushQuestChanges();
+        return updatedQuest;
+    }
+
+    private void flushQuestChanges() {
+        try {
+            questRepository.flush();
+        } catch (OptimisticLockingFailureException exception) {
+            throw new BusinessException(QuestErrorCode.QUEST_MODIFIED_CONCURRENTLY);
+        }
     }
 }

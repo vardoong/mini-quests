@@ -233,7 +233,8 @@ class QuestCommandServiceTest {
         assertEquals(QuestErrorCode.QUEST_ALREADY_STARTED, exception.getErrorCode());
         assertEquals(Map.of(), exception.getDetails());
 
-        verify(userQuestRepository).insertIfNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository).insertIfActiveAndNotAlreadyStarted(userId, questId);
+        verify(userQuestRepository).existsByUserIdAndQuest_Id(userId, questId);
     }
 
     @Test
