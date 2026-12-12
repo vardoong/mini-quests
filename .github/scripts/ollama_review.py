@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 MAX_PATCH_BYTES = 24_000
+OLLAMA_TIMEOUT_SECONDS = 600
 SEVERITIES = ("high", "medium", "low")
 SYSTEM_PROMPT = """You are a code reviewer. Review the supplied Git patch for
 actionable bugs introduced by the change, including regressions, security
@@ -73,7 +74,7 @@ def review(patch, host, model):
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
-    with urlopen(request, timeout=180) as response:
+    with urlopen(request, timeout=OLLAMA_TIMEOUT_SECONDS) as response:
         result = json.load(response)
     if result.get("done") is not True or result.get("done_reason") == "length":
         raise ValueError("Ollama 응답이 완료되지 않았습니다.")
@@ -146,6 +147,12 @@ def main():
     except HTTPError as error:
         detail = error.read().decode(errors="replace").strip()
         print(f"Ollama HTTP {error.code}: {detail}", file=sys.stderr)
+        return 2
+    except TimeoutError:
+        print(
+            f"리뷰 실패: Ollama가 {OLLAMA_TIMEOUT_SECONDS}초 안에 응답하지 않았습니다.",
+            file=sys.stderr,
+        )
         return 2
     except (OSError, URLError, ValueError, TypeError, KeyError, AttributeError) as error:
         print(f"리뷰 실패: {error}", file=sys.stderr)
